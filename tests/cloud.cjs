@@ -1,0 +1,154 @@
+// npm install --no-save playwright，然后执行 node tests/cloud.cjs。默认使用本机 Edge。
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path');
+const fs=require('node:fs/promises');
+
+async function run(){
+  const {startMock}=await import('./mock-server.mjs');
+  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
+  const {url,close}=await startMock();
+  const errors=[];
+  async function page(mobile=false,address=url){
+    const p=await browser.newPage(mobile?{viewport:{width:844,height:390},isMobile:true,hasTouch:true}:{viewport:{width:1366,height:768}});
+    p.setDefaultTimeout(8000);
+    p.on('pageerror',error=>{errors.push(String(error));console.error(error);});
+    p.on('dialog',d=>d.accept());
+    await p.goto(address);
+    await p.waitForFunction(()=>typeof ready!=='undefined' && ready);
+    await p.click('#pause');
+    await p.click('.pause [data-act="cloud"]');
+    return p;
+  }
+  async function shot(p,name){
+    if(process.env.QA_DIR) await p.screenshot({path:path.join(process.env.QA_DIR,name+'.png')});
+  }
+  async function login(p,mail='abc@example.com'){
+    await p.fill('input[name=email]',mail);
+    await p.fill('input[name=password]','test-bc-123');
+    await p.click('#cloudAuth [type=submit]');
+    await p.waitForFunction(()=>cloud.account && !cloud.account.busy && (cloud.account.local || cloud.account.conflict));
+  }
+  const synced=(p,rev)=>p.waitForFunction(rev=>cloud.account?.local?.revision===rev && !cloud.account.local.dirty && !cloud.account.busy,rev);
+  const collectOne=p=>p.evaluate(()=>collect({event:'',mode:0,maxCombo:32,talents:profile.talents,drops:[{id:0,q:2},{id:174,q:0}]}));
+  const runs=p=>p.evaluate(()=>profile.runs);
+  try{
+    const file=await page(false,pathToFileURL(path.join(__dirname,'../index.html')).href);
+    await shot(file,'local');
+    // 即使已经发布公开配置，直接以文件方式打开也要能离线使用原游客档。
+    assert.equal(await file.evaluate(()=>cloud.savingAccount()),false);
+    assert.equal(await file.evaluate(()=>cloud.available===cloud.enabled),true);
+    await collectOne(file);
+    await file.reload();
+    await file.waitForFunction(()=>ready);
+    assert.equal(await runs(file),1);
+    await file.click('#cloudSave');
+    const [download]=await Promise.all([file.waitForEvent('download'),file.click('[data-act=export]')]);
+    const backup=await fs.readFile(await download.path());
+    const data=JSON.parse(backup);
+    assert.equal(data.runs,1);
+    assert.equal(data.book[0],2);
+    await file.close();
+    console.log('通过：file 离线模式、游客自动保存、刷新与导出');
+    const a=await page();
+    await shot(a,'login');
+    const upload=buffer=>a.setInputFiles('#saveFile',{name:'save.json',mimeType:'application/json',buffer});
+    await upload(Buffer.from(JSON.stringify({...data,mode:9})));
+    await a.waitForFunction(()=>document.querySelector('.saveStatus').textContent.includes('无法导入'));
+    assert.equal(await runs(a),0);
+    await upload(backup);
+    await a.waitForFunction(()=>profile.runs===1);
+    await a.locator('input[name=email]').pressSequentially('abc@example.com');
+    await a.locator('input[name=password]').pressSequentially('test-bc-123');
+    await a.click('[data-act=register]');
+    await a.waitForFunction(()=>document.querySelector('.saveStatus').textContent.includes('验证邮件'));
+    await login(a);
+    await a.click('[data-act=keepLocal]');
+    await synced(a,1);
+    const b=await page(true);
+    await shot(b,'mobile');
+    await login(b);
+    await synced(b,1);
+    assert.equal(await b.innerText('#cloudSave span'),'已同步');
+    await shot(b,'synced');
+    assert.equal(await runs(b),1);
+    assert.equal(await b.evaluate(()=>profile.dropCounts[0][2]),1);
+    assert.equal(await b.evaluate(()=>profile.gold),data.gold);
+    console.log('通过：备份校验、注册提示、键盘输入、游客迁移和新设备读档');
+    await a.click('.cloud [data-act=close]');
+    await a.click('nav [data-act=talent]');
+    await a.click('[data-act=upgradeRate][data-q="1"]');
+    await synced(a,2);
+    await collectOne(b);
+    await b.waitForFunction(()=>cloud.account.conflict?.revision===2 && !cloud.account.busy);
+    assert.equal(await b.innerText('#cloudSave span'),'选档');
+    await shot(b,'conflict');
+    assert.equal(await runs(b),2);
+    await b.click('[data-act=useRemote]');
+    await synced(b,2);
+    assert.equal(await runs(b),1);
+    assert.equal(await b.evaluate(()=>profile.rateLevels[1]),1);
+    await collectOne(b);
+    await synced(b,3);
+    await collectOne(a);
+    await a.waitForFunction(()=>cloud.account.conflict?.revision===3 && !cloud.account.busy);
+    await a.click('[data-act=keepLocal]');
+    await synced(a,4);
+    console.log('通过：两台设备并发修改、选择云端或本机进度');
+    await a.context().setOffline(true);
+    await collectOne(a);
+    await a.waitForFunction(()=>cloud.account?.local?.dirty===true);
+    await a.waitForFunction(()=>cloud.message.includes('连接失败'));
+    await a.reload();
+    await a.waitForFunction(()=>ready && cloud.account?.local?.dirty===true);
+    assert.equal(await runs(a),3);
+    await a.context().setOffline(false);
+    await a.waitForFunction(()=>!cloud.account.busy);
+    await a.evaluate(()=>cloud.sync());
+    await synced(a,5);
+    await a.click('#cloudSave');
+    await b.click('[data-act=sync]');
+    await synced(b,5);
+    assert.equal(await runs(b),3);
+    await b.reload();
+    await b.waitForFunction(()=>ready);
+    await synced(b,5);
+    await b.click('#cloudSave');
+    await b.click('[data-act=logout]');
+    await b.waitForSelector('#cloudAuth');
+    assert.equal(await runs(b),0);
+    await login(b,'other@example.com');
+    await synced(b,0);
+    assert.equal(await runs(b),0);
+    await b.click('[data-act=logout]');
+    await b.waitForSelector('#cloudAuth');
+    await b.setInputFiles('#saveFile',{name:'save.json',mimeType:'application/json',buffer:backup});
+    await b.waitForFunction(()=>profile.runs===1);
+    await login(b,'other@example.com');
+    await b.waitForSelector('[data-act=keepLocal]');
+    await collectOne(b);
+    await b.click('[data-act=keepLocal]');
+    await synced(b,1);
+    await b.click('[data-act=logout]');
+    await b.waitForSelector('#cloudAuth');
+    assert.equal(await runs(b),2);
+    await login(b);
+    await synced(b,5);
+    await b.setInputFiles('#saveFile',{name:'save.json',mimeType:'application/json',buffer:backup});
+    await synced(b,6);
+    assert.equal(await runs(b),1);
+    await a.click('[data-act=sync]');
+    await synced(a,6);
+    assert.equal(await runs(a),1);
+    await a.click('[data-act=logout]');
+    await a.waitForSelector('#cloudAuth');
+    assert.equal(await runs(a),1);
+    assert.deepEqual(errors,[]);
+    console.log('通过：离线暂存与联网补传、刷新、账号隔离以及退出恢复游客档');
+  }finally{
+    await browser.close();
+    await close();
+  }
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

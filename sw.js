@@ -1,8 +1,9 @@
 'use strict';
 // 与 index.html 的静态文件版本一起更新。只接管当前游戏目录的入口和脚本。
-const version='161',cacheName='rift85-shell-'+version;
+const version='162',cacheName='rift85-shell-'+version;
 const base=self.registration.scope;
-const files=['game.css','audio.js','equipment.js','battle.js','render.js','runner.js','assets.js','menus.js','controls.js'];
+const files=['game.css','audio.js','equipment.js','battle.js','render.js','runner.js','assets.js',
+  'vendor/supabase.js','cloud-config.js','cloud.js','cloud-menu.js','menus.js','controls.js'];
 const urls=files.map(file=>new URL(file+'?v='+version,base).href);
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{

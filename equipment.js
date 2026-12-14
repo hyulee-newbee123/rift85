@@ -51,11 +51,12 @@ const groups=sets.map((_,g)=>library.filter(it=>it.set===g));
 // book 保存持有的最高品质，dropCounts 单独记录每件装备各品质的实际掉落数。
 const KEY='eclipse.court.85.v1';
 const commonBook=Object.fromEntries(groups[commonGroup].map(it=>[it.id,0]));
-const profile={gold:12800,shards:0,runs:0,book:{...commonBook},tuning:{},
+const newProfile=()=>({gold:12800,shards:0,runs:0,book:{...commonBook},tuning:{},
   activeSet:commonGroup,gear:groups[commonGroup].map(it=>it.id),
   dropCounts:{},dropStart:0,
   recent:[],talents:[0,0,0],rateLevels:tiers.map(()=>0),sound:true,music:false,shake:true,repeat:false,
-  mode:0,record:0};
+  mode:0,record:0});
+const profile=newProfile();
 let writable=true;
 function migrateItems(){
   let changed=groups[commonGroup].some(it=>profile.book[it.id]!==0);
@@ -83,31 +84,31 @@ function migrateItems(){
   profile.recent=profile.recent.filter(id=>tier(id)>=0);
   return changed;
 }
+// 游客档仍使用原键。只读取角色字段，避免把账号信息或战斗现场混进存档。
+function restoreProfile(saved){
+  const defaults=newProfile();
+  for(const key of Object.keys(defaults)) profile[key]=saved[key]??defaults[key];
+  profile.rateLevels=tiers.map((_,q)=>q?clamp(Math.floor(Number(saved.rateLevels?.[q])||0),0,maxRateLevel):0);
+  if(!saved.dropCounts) profile.dropStart=profile.runs;
+  const updated=migrateItems();
+  const group=isWearableSet(saved.activeSet)?saved.activeSet:previousSet();
+  activateSet(group);
+  return updated || group!==saved.activeSet || profile.gear.some((id,i)=>id!==saved.gear[i]);
+}
 try{
   const raw=localStorage.getItem(KEY),saved=JSON.parse(raw);
   if(saved && Array.isArray(saved.gear) && saved.gear.length===slots.length){
-    Object.assign(profile,saved);
-    // 旧版的定向选择已停用，保留已获得的装备、魔晶与天赋。
-    delete profile.focus;
-    delete profile.part;
-    delete profile.fate;
-    profile.rateLevels=tiers.map((_,q)=>q?clamp(Math.floor(Number(saved.rateLevels?.[q])||0),0,maxRateLevel):0);
-    // 旧存档中最高品质可能来自调试，不能据此推算历史掉落。
-    if(!saved.dropCounts){
-      profile.dropCounts={};
-      profile.dropStart=profile.runs;
-    }
-    const updated=migrateItems();
-    // 旧档按实际穿戴的主套装归整。
-    const group=isWearableSet(saved.activeSet)?saved.activeSet:previousSet();
-    activateSet(group);
-    if(updated || group!==saved.activeSet || profile.gear.some((id,i)=>id!==saved.gear[i])){
-      if(!localStorage.getItem(KEY+'.before140')) localStorage.setItem(KEY+'.before140',raw);
-      save();
+    if(restoreProfile(saved)){
+      // 备份失败时仍可用原进度游玩，不能把有效旧档当成新角色。
+      try{
+        if(!localStorage.getItem(KEY+'.before140')) localStorage.setItem(KEY+'.before140',raw);
+        save();
+      }catch{ writable=false; }
     }
   }
-}catch{ writable=false; }
+}catch{ Object.assign(profile,newProfile());writable=false; }
 function save(){
+  if(window.cloud?.savingAccount()) return window.cloud.save();
   try{ localStorage.setItem(KEY,JSON.stringify(profile)); writable=true; }
   catch{ writable=false; }
 }

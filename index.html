@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#100d22">
 <title>月蚀深渊 · 85 级深渊挑战</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20fill%3D%22%23180e29%22%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2212%22%2F%3E%3Ccircle%20fill%3D%22%23ffd68a%22%20cx%3D%2230%22%20cy%3D%2234%22%20r%3D%2223%22%2F%3E%3Ccircle%20fill%3D%22%23281634%22%20cx%3D%2236%22%20cy%3D%2229%22%20r%3D%2221%22%2F%3E%3Cpath%20fill%3D%22%23fff1bf%22%20d%3D%22M47%204l3%208%208%203-8%203-3%208-3-8-8-3%208-3z%22%2F%3E%3C%2Fsvg%3E">
-<link rel="stylesheet" href="game.css?v=161">
+<link rel="stylesheet" href="game.css?v=162">
 </head>
 <body>
 <main id="game" aria-label="月蚀深渊">
@@ -26,6 +26,13 @@
     <div id="tools">
       <button class="money" data-act="talent" title="金币与深渊天赋"><i class="coin"></i><span id="money"></span></button>
       <button class="shortcut" data-act="codex" title="装备图鉴 B / C"><i class="tile" data-tile="17"></i>图鉴</button>
+      <button id="cloudSave" class="shortcut" data-act="cloud" title="账号与存档">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M15 36h-2a9 9 0 0 1-1-18 12.5 12.5 0 0 1 24-1A9.5 9.5 0 0 1 35 36h-2"/>
+          <path class="cloudArrow" d="M24 39V21m-7 7 7-7 7 7"/>
+          <path class="cloudCheck" d="m15 29 6 6 12-13"/>
+        </svg><span>存档</span>
+      </button>
       <button id="pause" data-act="pause" aria-label="暂停与设置" title="暂停与设置 Esc"><i></i><i></i></button>
     </div>
     <div id="bossBar"><span>深渊领主 · 苍夜暴君</span><div><i></i></div></div>
@@ -57,13 +64,17 @@
   <div class="loadInfo"><small role="status">正在开启深渊</small><b>0%</b></div>
   <button id="retry" hidden>重新加载</button>
 </section>
-<script defer src="audio.js?v=161"></script>
-<script defer src="equipment.js?v=161"></script>
-<script defer src="battle.js?v=161"></script>
-<script defer src="render.js?v=161"></script>
-<script defer src="runner.js?v=161"></script>
-<script defer src="assets.js?v=161"></script>
-<script defer src="menus.js?v=161"></script>
-<script defer src="controls.js?v=161"></script>
+<script defer src="audio.js?v=162"></script>
+<script defer src="equipment.js?v=162"></script>
+<script defer src="battle.js?v=162"></script>
+<script defer src="render.js?v=162"></script>
+<script defer src="runner.js?v=162"></script>
+<script defer src="assets.js?v=162"></script>
+<script defer src="vendor/supabase.js?v=162"></script>
+<script defer src="cloud-config.js?v=162"></script>
+<script defer src="cloud.js?v=162"></script>
+<script defer src="cloud-menu.js?v=162"></script>
+<script defer src="menus.js?v=162"></script>
+<script defer src="controls.js?v=162"></script>
 </body>
 </html>

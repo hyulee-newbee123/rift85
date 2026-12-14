@@ -29,14 +29,15 @@ function openPanel(name){
   panel();
 }
 function panel(){
-  const titles={pause:'暂停与设置',routes:'选择深渊',codex:'装备图鉴',talent:'深渊天赋'};
-  const pages={pause:pausePage,codex:codexPage,routes:routesPage,talent:talentPage};
+  const titles={pause:'暂停与设置',cloud:'账号与存档',routes:'选择深渊',codex:'装备图鉴',talent:'深渊天赋'};
+  const pages={pause:pausePage,cloud:cloudPage,codex:codexPage,routes:routesPage,talent:talentPage};
   const scrollTop=$('.setlist')?.scrollTop||0;
   dialog.className=modal;
   dialog.innerHTML=`<header><strong>${titles[modal]}</strong><span>Lv.85　烬刃</span>
     ${modal==='codex'?`<div class="combatStats">战力 <b>${number(game.stat.score)}</b>　攻击 ${number(game.stat.atk)}　生命 ${number(game.stat.hp)}</div>`:''}
     <div class="wallet"><i class="crystal"></i>魔晶 ${number(profile.shards)} <i class="coin"></i>${number(profile.gold)}</div>
     <button class="close" data-act="close" aria-label="关闭">×</button></header>${pages[modal]()}`;
+  if(modal==='cloud') bindCloudPage();
   if(phoneApp && modal==='pause'){
     dialog.querySelector('[data-act="full"]').remove();
     dialog.querySelectorAll('.moves small').forEach(el=>el.textContent=el.textContent.split(' · ').pop());
@@ -67,7 +68,7 @@ function pausePage(){
     <p>拖动摇杆或按 WASD 移动，点击敌人追击。红圈亮起时，向圈外闪避。</p>
     <p>按 T 切换自动战斗，按 B 或 C 打开图鉴换装。结算后按 R 再战。</p>
     <p class="muted">开启自动连刷后，自动战斗胜利 4 秒后再战。魔晶不足时先刷圣庭补充。</p>
-    <footer>${button('full',document.fullscreenElement?'退出全屏':'全屏显示')}${button('routes','选择深渊')}${button('close','返回游戏',true)}</footer></div>`;
+    <footer>${button('full',document.fullscreenElement?'退出全屏':'全屏显示')}${button('cloud',cloud.account?.conflict?'存档待选择':'账号与存档')}${button('routes','选择深渊')}${button('close','返回游戏',true)}</footer></div>`;
 }
 // 同一件装备在图鉴、穿戴栏和掉落详情中共用同一个选择。
 function selectItem(id){
@@ -314,7 +315,8 @@ function updateGearStats(){
 }
 function dispatchAction(act,btn){
   const i=+btn.dataset.i,id=+btn.dataset.id;
-  if(['codex','pause','routes','talent'].includes(act)) return openPanel(act);
+  if(['codex','pause','routes','talent','cloud'].includes(act)) return openPanel(act);
+  if(modal==='cloud' && act!=='close') return cloudAction(act);
   if(act==='auto') return toggleAuto();
   if(act==='close') return closePanel();
   if(act==='again') return newBattle();

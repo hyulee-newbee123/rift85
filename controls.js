@@ -190,6 +190,7 @@ window.addEventListener('keydown',e=>{
   if(!ready || e.ctrlKey || e.metaKey || e.altKey) return;
   const key=e.code;
   if(key==='Escape'){ if(!e.repeat) modal?closePanel():openPanel('pause');return; }
+  if(modal==='cloud') return;
   if(key==='KeyB' || key==='KeyC'){
     if(e.repeat) return;
     return modal==='codex'?closePanel():openPanel('codex');
@@ -241,6 +242,7 @@ async function startGame(){
   ready=true;$('#loading').hidden=true;
   requestAnimationFrame(loop);
   if(!writable) notice('浏览器未开启本地存储，当前进度仅本次有效');
+  cloud.start();
 }
 $('#retry').addEventListener('click',startGame);
 startGame();
