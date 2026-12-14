@@ -154,7 +154,7 @@ document.addEventListener('pointerdown',gesture,{capture:true});
 document.addEventListener('keydown',gesture,{capture:true});
 buttons.forEach((btn,i)=>{
   btn.addEventListener('pointerdown',e=>{
-    if(e.button!==0 || modal || game.cleared) return;
+    if(!ready || e.button!==0 || modal || game.cleared) return;
     e.preventDefault();
     if(i===0){attackPointer=e.pointerId;input.hold=true;}
     useSkill(i);
@@ -190,7 +190,6 @@ window.addEventListener('keydown',e=>{
   if(!ready || e.ctrlKey || e.metaKey || e.altKey) return;
   const key=e.code;
   if(key==='Escape'){ if(!e.repeat) modal?closePanel():openPanel('pause');return; }
-  if(e.target.tagName==='SELECT') return;
   if(key==='KeyB' || key==='KeyC'){
     if(e.repeat) return;
     return modal==='codex'?closePanel():openPanel('codex');
@@ -235,13 +234,13 @@ $$('[data-tile]').forEach(el=>{
   const n=+el.dataset.tile;
   el.classList.toggle('gear',n>=16);el.style.cssText=tileStyle(n);
 });
-Promise.all([...scenes,'hero','runner','foes','strike','icons','gear'].map(name=>{
-  const img=art[name]=new Image();
-  img.src='art/'+name+'.png';
-  return img.decode();
-})).then(()=>{
+async function startGame(){
+  if(!await prepareArt()) return;
   newBattle();
+  draw();
   ready=true;$('#loading').hidden=true;
   requestAnimationFrame(loop);
   if(!writable) notice('浏览器未开启本地存储，当前进度仅本次有效');
-}).catch(error=>{ console.error(error);$('#loading small').textContent='加载失败，请保留 art 目录并重新打开游戏'; });
+}
+$('#retry').addEventListener('click',startGame);
+startGame();

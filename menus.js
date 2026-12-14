@@ -6,7 +6,7 @@ const tile=n=>`<i class="tile${n>=16?' gear':''}" style="${tileStyle(n)}"></i>`;
 const inactive=v=>v?'disabled':'';
 const bladeTraits=['暴击率 +10%','承伤降低 20%','对领主增伤 25%'];
 const feature=it=>it.set===weaponGroup?bladeTraits[groups[weaponGroup].indexOf(it)%3]:sets[it.set][1];
-let selectedSet=profile.activeSet,selectedId=groups[selectedSet][0].id,plan={};
+let selectedSet=profile.activeSet,selectedId=groups[selectedSet][0].id,plannedMode=profile.mode;
 let talentTab=0;
 function closePanel(){
   if(closeHistory()) return;
@@ -22,7 +22,7 @@ function openPanel(name){
     const best=game.drops.find(drop=>drop.q===game.quality);
     if(best) selectItem(best.id);
   }
-  if(name==='routes') plan={mode:profile.mode,part:profile.part,fate:profile.fate,focus:profile.focus};
+  if(name==='routes') plannedMode=profile.mode;
   if(name==='talent') talentTab=0;
   modal=name;
   $('#modal').hidden=false;
@@ -35,7 +35,7 @@ function panel(){
   dialog.className=modal;
   dialog.innerHTML=`<header><strong>${titles[modal]}</strong><span>Lv.85　烬刃</span>
     ${modal==='codex'?`<div class="combatStats">战力 <b>${number(game.stat.score)}</b>　攻击 ${number(game.stat.atk)}　生命 ${number(game.stat.hp)}</div>`:''}
-    <div class="wallet"><i class="crystal"></i>${profile.shards} <i class="coin"></i>${number(profile.gold)}</div>
+    <div class="wallet"><i class="crystal"></i>魔晶 ${number(profile.shards)} <i class="coin"></i>${number(profile.gold)}</div>
     <button class="close" data-act="close" aria-label="关闭">×</button></header>${pages[modal]()}`;
   if(phoneApp && modal==='pause'){
     dialog.querySelector('[data-act="full"]').remove();
@@ -49,8 +49,12 @@ function panel(){
     $('.setlist .selected').scrollIntoView({block:'nearest'});
   }
   $$('.routePic').forEach((el,i)=>{
-    const image=art[scenes[i]],c=el.getContext('2d');
-    c.drawImage(image,0,image.height*.06,image.width,image.height*.62,0,0,el.width,el.height);
+    const paint=image=>{
+      if(el.isConnected) el.getContext('2d').drawImage(image,0,image.height*.06,image.width,image.height*.62,0,0,el.width,el.height);
+    };
+    const preview=sceneImage(i);
+    if(preview) paint(preview);
+    else loadArt(scenes[i]+'-small').then(paint).catch(()=>{});
   });
 }
 function pausePage(){
@@ -62,7 +66,7 @@ function pausePage(){
     <div class="moves">${skills.map((s,i)=>`<div>${tile(i===4?5:i)}<b>${s[0]}</b><small>${['J · 长按连击','K · 追击','L · 范围','I · 觉醒','空格 · 闪避'][i]}</small></div>`).join('')}</div>
     <p>拖动摇杆或按 WASD 移动，点击敌人追击。红圈亮起时，向圈外闪避。</p>
     <p>按 T 切换自动战斗，按 B 或 C 打开图鉴换装。结算后按 R 再战。</p>
-    <p class="muted">开启自动连刷后，自动战斗胜利 4 秒后再战。结晶不足时先刷圣庭补充。</p>
+    <p class="muted">开启自动连刷后，自动战斗胜利 4 秒后再战。魔晶不足时先刷圣庭补充。</p>
     <footer>${button('full',document.fullscreenElement?'退出全屏':'全屏显示')}${button('routes','选择深渊')}${button('close','返回游戏',true)}</footer></div>`;
 }
 // 同一件装备在图鉴、穿戴栏和掉落详情中共用同一个选择。
@@ -103,7 +107,7 @@ function setPreview(g){
   if(g===weaponGroup){
     const weapon=items[profile.gear[0]];
     return `<div class="setBar"><div><b>当前武器　${weapon.name}</b>
-      <small>武器独立于套装，获得更高战力的武器后自动替换。</small></div>${challengeButton(g)}</div>`;
+      <small>武器独立于套装，获得更高战力的武器后自动替换。</small></div>${button('routes','选择深渊',true)}</div>`;
   }
   const preview=buildStats(gearForSet(g)),diff=preview.score-game.stat.score;
   const delta=diff?`<span class="${diff>0?'gain':'loss'}">${diff>0?'+':''}${number(diff)}</span>`:'';
@@ -117,10 +121,7 @@ function itemDetail(it){
   let action='',sub;
   if(q<0){
     if(set===weaponGroup) sub='深渊通关后随机掉落';
-    else{
-      sub='尚未收集，使用'+groups[commonGroup][slot].name+'补位';
-      action=button('inspect','定向挑战',false,`data-id="${id}"`);
-    }
+    else sub='尚未收集，使用'+groups[commonGroup][slot].name+'补位';
   }else{
     sub='装备战力 +'+number(power(id))+'　·　'+(set<suitCount?'潜能 +'+pointsFor(id):
       set===weaponGroup?feature(it):'通用装备，无套装潜能');
@@ -167,9 +168,6 @@ function codexPage(){
       ${itemDetail(items[selectedId])}
       ${setPreview(g)}
     </div>${wearPanel()}</div>`;
-}
-function challengeButton(g){
-  return g<suitCount?button('wish','定向挑战'):button('routes','选择深渊',true);
 }
 // 详情层不改变战斗暂停状态，手机返回键和 Esc 均先回到原图鉴。
 const historyLayer=document.createElement('div');
@@ -221,7 +219,7 @@ function showHistory(id,quality){
   }
   $('.dropInfo').textContent=g===commonGroup?'每轮必掉一件班图族装备，默认拥有的装备不计入掉落。':
     g===weaponGroup?'武器按战力自动穿戴':setSummary(g);
-  $('.dropAction').innerHTML=g===commonGroup?setButton(g):challengeButton(g)+(g<suitCount?setButton(g):'');
+  $('.dropAction').innerHTML=g===weaponGroup?button('routes','选择深渊',true):setButton(g);
   if(items[id]) pickDrop(id,quality);
 }
 function pickDrop(id,q){
@@ -230,10 +228,6 @@ function pickDrop(id,q){
   $(`.dropCell[data-id="${id}"][data-q="${q}"]`).setAttribute('aria-pressed','true');
   const state=owned<0?'未收集':(profile.gear[it.slot]===id?'穿戴中':'已持有')+' · '+tiers[owned];
   $('.dropInfo').innerHTML=`<b style="color:${colors[q]}">${tiers[q]}　${it.name}</b>　掉落 ${number(dropCount(id,q))} 件　<small>${state}</small>`;
-  if(it.set<suitCount){
-    const target=owned<0?button('inspect','定向挑战',false,`data-id="${id}"`):'';
-    $('.dropAction').innerHTML=target+setButton(it.set);
-  }
 }
 function rateRow(q){
   const level=profile.rateLevels[q],maxed=level>=maxRateLevel,cost=rateCost(q);
@@ -266,42 +260,32 @@ function talentPage(){
   const tabs=['掉落天赋','收益天赋'].map((label,i)=>`<button data-act="talentTab" data-i="${i}" aria-pressed="${talentTab===i}">${label}</button>`).join('');
   const intro=talentTab?`已通关 ${number(profile.runs)} 轮　·　最高 ${profile.record} 连击`:
     '三个深渊共享　·　每级增加基础概率的 20%　·　最高 10 倍';
-  const tip=talentTab?'收益天赋只影响金币和结晶。':'各品质独立判定，上限 100%。稀有固定掉落一件班图族装备。';
+  const tip=talentTab?'收益天赋只影响金币和魔晶。':'各品质独立判定，上限 100%。稀有固定掉落一件班图族装备。';
   return `<div class="body"><div class="talentTabs">${tabs}<span>${intro}</span></div>
     ${talentTab?resourceTalents():dropTalents()}
     <footer><div>${tip}<small>${game.active?'本轮已开始，升级从下一轮生效。':'天赋在每轮开战时生效。'}</small></div>
       ${button('routes','选择深渊')}${button('close',game.cleared?'返回结算':'返回战场',true)}</footer></div>`;
 }
 function routesPage(){
-  const m=plan.mode;
-  const menu=routes.map(([name,type,info,cost],i)=>{
+  const m=plannedMode,cost=routes[m][3],shortfall=cost-profile.shards;
+  const menu=routes.map(([name,type,target,cost],i)=>{
     const boss=bossProfiles[i];
-    const target=boss?`${boss.name} · 生命 ${number(boss.hp)}`:'清剿魔物，击破深渊魔晶';
-    const fight=boss?`攻击 ${number(boss.damage)} · 每 ${boss.heavyEvery} 击触发重击`:'无领主 · 通关获得 1 枚结晶';
+    const info=boss?`每 ${boss.heavyEvery} 次攻击触发一次重击`:'通关获得 1 枚魔晶';
+    const fight=boss?`生命 ${number(boss.hp)} · 攻击 ${number(boss.damage)}`:'清剿魔物，击破深渊魔晶';
     return `<button class="route ${m===i?'selected':''}" data-act="mode" data-i="${i}">
       <canvas width="600" height="210" class="routePic"></canvas><em>掉率 ×${routeFactors[i]}</em>
       <strong>${name}</strong><small>${type}</small>
       <p><span>${target}</span>${fight}<br>${info}</p>
-      <b>${cost?'消耗 '+cost+' 结晶':'免费挑战'}</b></button>`;
+      <b>${cost?'消耗 '+cost+' 魔晶':'免费挑战'}</b></button>`;
   }).join('');
-  const select=(key,entries)=>`<select data-plan="${key}" aria-label="${key==='focus'?'目标套装':'部位'}">${entries.map(([val,name])=>`<option value="${val}" ${plan[key]===val?'selected':''}>${name}</option>`).join('')}</select>`;
-  const chooseSet=select('focus',sets.slice(0,suitCount).map((s,i)=>[i,s[0]]));
-  const choosePart=select('part',slots.slice(1).map((s,i)=>[i+1,s]));
-  let goal=`<p>通关必掉 1 件班图族稀有装备，另外 4 档各有一次掉落机会。每轮最多 5 件。</p>`;
-  if(m===1) goal=`<label>目标套装　${chooseSet}</label><span>神器及以上从所选套装随机掉落，稀有仍为班图族装备。</span>`;
-  if(m===2) goal=`<label>目标套装　${chooseSet}</label>
-    <button class="branch ${!plan.fate?'selected':''}" data-act="branch" data-i="0">指定部位</button>
-    ${!plan.fate?choosePart:''}<button class="branch ${plan.fate?'selected':''}" data-act="branch" data-i="1">优先未收集</button>`;
   const rates=qualityOrder.map(q=>`<b style="color:${colors[q]}">${tiers[q]} ${rateLabel(q,m)}</b>`).join('');
-  const note=m===2?'稀有只出班图族装备。超凡仅出辅助装备、魔法石或耳环。':'宝藏降临使基础金币翻倍。';
-  return `<div class="body"><div class="routesList">${menu}</div><div class="target">${goal}</div>
+  const note=shortfall>0?`还差 ${shortfall} 枚魔晶，先刷月蚀圣庭补充。`:'稀有只出班图族装备，超凡仅出辅助装备、魔法石或耳环。';
+  return `<div class="body"><div class="routesList">${menu}</div>
+    <div class="target"><p>三个深渊共享装备池，随机掉落套装部件和剑士武器，每轮最多 5 件。</p></div>
     <div class="rateBand">天赋掉率 ×${routeFactors[m]} · 各档独立${rates}</div>
-    <p class="muted">${game.active?'切换副本将重新开始本轮，未通关不扣结晶。':'结晶在通关时扣除。'}　${note}</p>
-    <footer>${button('close','返回')}${button('enter',routes[m][3]>profile.shards?'结晶不足 · 先刷圣庭':'进入深渊',true)}</footer></div>`;
+    <p class="muted">${game.active?'切换将重开本轮，未通关不扣魔晶。':'魔晶仅在通关时扣除。'}　${note}</p>
+    <footer>${button('close','返回')}${button('enter',shortfall>0?'魔晶不足 · 先刷圣庭':'进入深渊',true)}</footer></div>`;
 }
-dialog.addEventListener('change',e=>{
-  if(e.target.dataset.plan) plan[e.target.dataset.plan]=+e.target.value;
-});
 function updateRepeat(){
   const el=$('#repeatText');
   if(el) el.textContent=auto && profile.repeat?'停止连刷 ('+Math.ceil(game.repeatTime)+')':'自动连刷';
@@ -314,7 +298,7 @@ function showResult(){
   $('#result').hidden=false;
   $('#result').innerHTML=`<div class="ribbon">
     <div class="stageName"><em></em><b>${win?'深渊通关':'挑战失败'}</b><em></em></div>
-    <p>${win?`用时 ${b.elapsed.toFixed(1)} 秒　·　${b.maxCombo} 连击　·　金币 +${number(b.gold)}　·　结晶 +${b.shards}${cost?' / 消耗 '+cost:''}`:'击败魔物前注意红圈，瞬步可躲避伤害'}</p></div>
+    <p>${win?`用时 ${b.elapsed.toFixed(1)} 秒　·　${b.maxCombo} 连击　·　金币 +${number(b.gold)}　·　魔晶 +${b.shards}${cost?' / 消耗 '+cost:''}`:'击败魔物前注意红圈，瞬步可躲避伤害'}</p></div>
     <footer>${button('routes','选择深渊')}${button('talent','深渊天赋')}${button('codex','装备图鉴')}
       ${win?button('repeat','<span id="repeatText"></span>'):''}${button('again',win?'再次挑战　R':'重新挑战　R',true)}</footer>`;
   if(phoneApp && win) $('#result [data-act="again"]').textContent='再次挑战';
@@ -385,11 +369,6 @@ function dispatchAction(act,btn){
     panel();
     return showHistory();
   }
-  if(act==='inspect'){
-    const it=items[id];
-    openPanel('routes');plan.mode=2;plan.focus=it.set;plan.part=it.slot;plan.fate=0;
-  }
-  if(act==='wish'){openPanel('routes');plan.focus=selectedSet;plan.mode=1;}
   if(act==='talentTab') talentTab=i;
   if(act==='upgradeRate'){
     const q=+btn.dataset.q;
@@ -405,10 +384,9 @@ function dispatchAction(act,btn){
     if(profile.gold<cost) return notice('金币不足，通关可获得金币');
     if(profile.talents[i]<5){profile.talents[i]++;profile.gold-=cost;save();sfx.play('upgrade');updateHud();}
   }
-  if(act==='mode') plan.mode=i;
-  if(act==='branch') plan.fate=i;
+  if(act==='mode') plannedMode=i;
   if(act==='enter'){
-    Object.assign(profile,plan);save();closePanel();newBattle();
+    profile.mode=plannedMode;save();closePanel();newBattle();
     return;
   }
   panel();

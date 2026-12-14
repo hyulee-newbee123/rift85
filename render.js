@@ -190,7 +190,9 @@ function paintTelegraph(e){
 }
 function paintArena(){
   const b=game;
-  ctx.drawImage(art[scenes[b.mode]],-8,-8,W+16,H+16);
+  const bg=sceneImage(b.mode);
+  if(bg) ctx.drawImage(bg,-8,-8,W+16,H+16);
+  else{ctx.fillStyle='#1d1636';ctx.fillRect(0,0,W,H);}
   if(b.mode){
     ctx.fillStyle=b.mode===1?'#1a071d36':'#04103635';
     ctx.fillRect(0,0,W,H);

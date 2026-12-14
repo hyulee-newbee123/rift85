@@ -12,8 +12,8 @@ const foeHeights=[295,122,100,278];
 // 对应三座深渊。月蚀圣庭击破魔晶即可通关。
 const bossProfiles=[
   null,
-  {name:'苍夜暴君',hp:90500,damage:4800,speed:206,recovery:1.27,strikeDelay:.77,heavyDelay:1.07,heavyEvery:3},
-  {name:'星蚀暴君',hp:155000,damage:6600,speed:236,recovery:.94,strikeDelay:.67,heavyDelay:.94,heavyEvery:2}
+  {name:routes[1][2],hp:90500,damage:4800,speed:206,recovery:1.27,strikeDelay:.77,heavyDelay:1.07,heavyEvery:3},
+  {name:routes[2][2],hp:155000,damage:6600,speed:236,recovery:.94,strikeDelay:.67,heavyDelay:.94,heavyEvery:2}
 ];
 const input={keys:new Set(),stick:[0,0],hold:false,queue:null,focus:null};
 let W=1440,H=810,scale=1,portrait=false,time=0,game,modal='',auto=false,ready=false;
@@ -22,23 +22,27 @@ function enemy(type,x,y,hp){
   return {type,x,y,hp,max:hp,face:-1,phase:Math.random()*TAU,attack:null,flash:0,
     cd:.5+Math.random()*.75,stun:0,push:0,death:0,age:0,turn:0};
 }
+function playableMode(mode){
+  return profile.shards<routes[mode][3]?0:mode;
+}
 function newBattle(mode=profile.mode){
   const cost=routes[mode][3];
-  const resupply=profile.shards<cost;
-  if(resupply) mode=0;
+  const actual=playableMode(mode),resupply=mode!==actual;
+  mode=actual;
+  loadScene(mode);
   const y=courtY(),stat=buildStats(),hard=[1,1.38,1.7][mode];
   const player={x:W*.265,y,face:1,hp:stat.hp,mp:100,cd:[0,0,0,0,0],attack:null,stride:0,vx:0,vy:0,pace:0,
     chain:0,run:false,stun:0,inv:0,last:-2,frame:0,lift:0};
   const core=enemy(0,W*.635,y-6,Math.round(18700*hard));
   const enemies=[enemy(1,W*.461,y+15,Math.round(14400*hard)),
     enemy(2,W*.479,y-46,Math.round(11700*hard)),enemy(1,W*.779,y-39,Math.round(14800*hard))];
-  game={mode,focus:profile.focus,part:profile.part,fate:profile.fate,player,stat,core,enemies,
+  game={mode,player,stat,core,enemies,
     stage:'guard',active:false,event:'',elapsed:0,combo:0,streak:0,maxCombo:0,fx:[],
     shake:0,freeze:0,white:0,red:0,transition:0,cleared:0,quality:-1,drops:[],repeatTime:4,grace:0};
   $('#result').hidden=true;
   $('#game').classList.remove('finished');
   $('#stageName').textContent=routes[mode][0];
-  if(resupply) notice('结晶不足，先刷圣庭补充至 '+cost+' 枚');
+  if(resupply) notice('魔晶不足，先刷圣庭补充至 '+cost+' 枚');
   clearInput();
   updateHud();
   if(auto) begin();
@@ -50,8 +54,8 @@ function begin(){
   b.talents=profile.talents.slice();
   b.rateLevels=profile.rateLevels.slice();
   const r=Math.random();
-  b.event=r<.13+.05*profile.talents[1]?'宝藏降临':r<.23+.05*profile.talents[1]?'结晶涌动':'';
-  if(b.event) notice(b.event+(b.event==='宝藏降临'?'  ·  基础金币翻倍':'  ·  结算额外获得 2 枚结晶'));
+  b.event=r<.13+.05*profile.talents[1]?'宝藏降临':r<.23+.05*profile.talents[1]?'魔晶涌动':'';
+  if(b.event) notice(b.event+(b.event==='宝藏降临'?'  ·  基础金币翻倍':'  ·  结算额外获得 2 枚魔晶'));
 }
 function emit(type,x,y,dur,data={}){
   game.fx.push({type,x,y,t:0,dur,...data});

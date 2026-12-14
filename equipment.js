@@ -55,7 +55,7 @@ const profile={gold:12800,shards:0,runs:0,book:{...commonBook},tuning:{},
   activeSet:commonGroup,gear:groups[commonGroup].map(it=>it.id),
   dropCounts:{},dropStart:0,
   recent:[],talents:[0,0,0],rateLevels:tiers.map(()=>0),sound:true,music:false,shake:true,repeat:false,
-  focus:0,part:1,mode:0,fate:0,record:0};
+  mode:0,record:0};
 let writable=true;
 function migrateItems(){
   let changed=groups[commonGroup].some(it=>profile.book[it.id]!==0);
@@ -87,6 +87,10 @@ try{
   const raw=localStorage.getItem(KEY),saved=JSON.parse(raw);
   if(saved && Array.isArray(saved.gear) && saved.gear.length===slots.length){
     Object.assign(profile,saved);
+    // 旧版的定向选择已停用，保留已获得的装备、魔晶与天赋。
+    delete profile.focus;
+    delete profile.part;
+    delete profile.fate;
     profile.rateLevels=tiers.map((_,q)=>q?clamp(Math.floor(Number(saved.rateLevels?.[q])||0),0,maxRateLevel):0);
     // 旧存档中最高品质可能来自调试，不能据此推算历史掉落。
     if(!saved.dropCounts){
@@ -94,7 +98,7 @@ try{
       profile.dropStart=profile.runs;
     }
     const updated=migrateItems();
-    // 旧档按实际穿戴的主套装归整，副本定向目标与当前穿戴互不影响。
+    // 旧档按实际穿戴的主套装归整。
     const group=isWearableSet(saved.activeSet)?saved.activeSet:previousSet();
     activateSet(group);
     if(updated || group!==saved.activeSet || profile.gear.some((id,i)=>id!==saved.gear[i])){
@@ -168,47 +172,34 @@ function improvesSet(g,score){
   return g<suitCount && g!==profile.activeSet && buildStats(gearForSet(g)).score>score;
 }
 const routes=[
-  ['月蚀圣庭','常规深渊','随机掉落套装部件与剑士武器',0],
-  ['幽影回廊','领主深渊','神器及以上只掉指定套装',3],
-  ['星轨迷宫','命运深渊','神器及以上可指定部位或补缺',5]
+  ['月蚀圣庭','常规深渊','无领主',0],
+  ['幽影回廊','领主深渊','苍夜暴君',20],
+  ['星轨迷宫','命运深渊','星蚀暴君',50]
 ];
 const talents=[
   ['星辉赐福','每级提高 3% 重复装备的折金收益。'],
   ['意外之喜','每级增加 5% 宝藏降临概率，触发后基础金币翻倍。'],
-  ['裂隙共鸣','每级增加 10% 额外获得 1 枚结晶的概率。']
+  ['裂隙共鸣','每级增加 10% 额外获得 1 枚魔晶的概率。']
 ];
-function makeDrop(q,g=-1,slot=-1,preferMissing=false,chosen=[]){
+function makeDrop(q){
   if(q===0) return {id:pick(groups[commonGroup]).id,q};
-  if(g<0 || g>=suitCount){
-    if(q<4 && Math.random()<.14) return {id:pick(groups[weaponGroup]).id,q};
-    g=roll(suitCount);
-  }
-  // 先确定品质再选部位。指定部位没有超凡时，改在同套的超凡部位里选。
-  const eligible=groups[g].filter(it=>canDropQuality(it,q));
-  const target=eligible.find(it=>it.slot===slot);
-  if(target) return {id:target.id,q};
-  if(preferMissing){
-    const missing=eligible.filter(it=>tier(it.id)<0 && !chosen.some(d=>d.id===it.id));
-    if(missing.length) return {id:pick(missing).id,q};
-  }
+  if(q<4 && Math.random()<.14) return {id:pick(groups[weaponGroup]).id,q};
+  const eligible=groups[roll(suitCount)].filter(it=>canDropQuality(it,q));
   return {id:pick(eligible).id,q};
 }
 function prepareRewards(b){
-  // 各品质独立判定，使用开战时的天赋和实际进入的副本。定向规则只影响选件。
+  // 副本只改变各品质命中率，装备始终从同一随机池抽取。
   const won=dropRates.map((_,q)=>Math.random()<rateFor(q,b.mode,b.rateLevels));
-  const group=b.mode?b.focus:-1;
-  const slot=b.mode===2 && !b.fate?b.part:-1;
-  const preferMissing=b.mode===2 && b.fate===1;
   b.drops=[];
   for(let q=won.length-1;q>=0;q--){
-    if(won[q]) b.drops.push(makeDrop(q,group,slot,preferMissing,b.drops));
+    if(won[q]) b.drops.push(makeDrop(q));
   }
   b.quality=Math.max(...b.drops.map(drop=>drop.q));
 }
 function collect(b){
   b.gold=1400+roll(900)+b.mode*850;
   if(b.event==='宝藏降临') b.gold*=2;
-  b.shards=(b.mode===0?1:0)+(Math.random()<.1*b.talents[2]?1:0)+(b.event==='结晶涌动'?2:0);
+  b.shards=(b.mode===0?1:0)+(Math.random()<.1*b.talents[2]?1:0)+(b.event==='魔晶涌动'?2:0);
   for(const drop of b.drops){
     // 只在通关结算时计数，包括同一轮中重复掉落和折金的装备。
     const counts=profile.dropCounts[drop.id]??=tiers.map(()=>0);
