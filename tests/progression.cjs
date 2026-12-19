@@ -6,12 +6,15 @@ const {join} = require('node:path');
 const source = ['equipment.js','battle.js'].map(file=>readFileSync(join(__dirname,'..',file),'utf8')).join('\n');
 const math = Object.create(Math);
 const noop=()=>{};
+let resultShown=false;
 const document={querySelector:()=>({classList:{remove:noop,add:noop}})};
 const runtime={Math:math,document,window:{},localStorage:{getItem:()=>null,setItem:noop},
-  sfx:{play:noop},loadScene:noop,updateHud:noop,notice:noop,clearInput:noop};
+  sfx:{play:noop},loadScene:noop,updateHud:noop,notice:noop,clearInput:noop,
+  showResult:()=>{resultShown=true;},updateRepeat:noop};
 const run=new Function(...Object.keys(runtime),source+`
-  return {profile,groups,heroes,suitCount,weaponGroup,canDropQuality,canTune,activateSet,
-    potentialBonus,nextThreshold,buildStats,prepareRewards,bossProfiles,
+  return {profile,groups,heroes,suitCount,weaponGroup,canDropQuality,activateSet,
+    newProfile,restoreProfile,forgeWeapon,dropCount,forgeCount,acquiredCount,pointsFor,power,
+    potentialBonus,nextThreshold,buildStats,prepareRewards,bossProfiles,collect,throneWeight,tick,get current(){return game;},
     fight(id,g,weapon,width){
       Object.assign(profile,newProfile(),{heroId:id,shards:200});
       for(const it of groups[g]) profile.book[it.id]=3;
@@ -26,6 +29,34 @@ const run=new Function(...Object.keys(runtime),source+`
 `);
 const game=run(...Object.values(runtime));
 const {profile,groups,suitCount,weaponGroup,heroes}=game;
+// 锻造逐级点亮，重复掉落只增加该品质件数。旧档保留已得到的品质，去掉临时加成。
+const old=game.newProfile();
+delete old.forged;
+Object.assign(old,{tuning:{0:2},stones:41,activeSet:0});
+Object.assign(old.book,{0:3,168:1,169:4,170:3,171:4,172:4});
+Object.assign(old.dropCounts,{168:[0,1,0,0,0],169:[0,1,0,0,0],170:[0,0,1,0,0],171:[0,1,0,1,0],172:[0,0,0,0,1]});
+game.restoreProfile(JSON.parse(JSON.stringify(old)));
+assert.equal(Object.hasOwn(profile,'tuning'),false);
+assert.deepEqual([game.pointsFor(0),game.power(0),game.buildStats().n,profile.gold],[4,510,4,old.gold]);
+assert.deepEqual(profile.forged,{169:[2,3,4],170:[3],171:[4]});
+assert.equal(game.forgeWeapon(0),false);
+assert.equal(game.forgeWeapon(168),true);
+assert.equal(game.forgeWeapon(168),true);
+assert.equal(game.forgeWeapon(168),false);
+assert.deepEqual([profile.stones,profile.forged[168],game.acquiredCount(168,4)],[23,[2,3],0]);
+profile.stones++;
+assert.equal(game.forgeWeapon(168),true);
+assert.equal(game.forgeWeapon(168),false);
+assert.deepEqual([profile.stones,profile.forged[168]],[0,[2,3,4]]);
+for(const q of [2,3,4]) assert.deepEqual([game.dropCount(168,q),game.forgeCount(168,q),game.acquiredCount(168,q)],[0,1,1]);
+profile.shards=200;
+game.collect({mode:3,drops:[{id:168,q:4}],maxCombo:0,talents:profile.talents});
+game.restoreProfile(JSON.parse(JSON.stringify(profile)));
+assert.deepEqual([game.dropCount(168,4),game.forgeCount(168,4),game.acquiredCount(168,4)],[1,1,2]);
+game.restoreProfile({...old,runs:10,dropStart:5});
+assert.deepEqual(profile.forged,{169:[4],171:[4]});
+game.restoreProfile(game.newProfile());
+console.log('旧档品质、潜能、锻造各档记录及重复掉落计数通过');
 for(const [n,percent,next] of [[6,6,15],[15,16,30],[30,30,35],[34.5,30,35],[35,40,40],
   [44,50,45],[45,60,50],[50,70,55],[55,80,60],[75,120,80]]){
   assert.equal(game.potentialBonus(n),percent);
@@ -36,15 +67,42 @@ for(let g=0;g<suitCount;g++){
   for(const it of groups[g]){
     assert.equal(game.canDropQuality(it,4),true);
     profile.book[it.id]=3;
-    assert.equal(game.canTune(it),true);
+    assert.equal(game.pointsFor(it.id),4);
+    assert.equal(game.forgeWeapon(it.id),false);
     profile.book[it.id]=4;
-    assert.equal(game.canTune(it),false);
+    assert.equal(game.pointsFor(it.id),5);
   }
   game.activateSet(g);
   const s=game.buildStats();
   assert.deepEqual([s.n,s.bonus,s.finalDamage,s.throneGuard],[55,.8,55,0]);
 }
-for(const it of groups[weaponGroup]) assert.equal(game.canDropQuality(it,4),false);
+// 穷举所有权重区间，核对 154 件套装和 5 把武器。前三关超凡只出套装。
+assert.equal(game.throneWeight,1545);
+const counts=new Map();
+for(let ticket=0;ticket<game.throneWeight;ticket++){
+  math.random=()=>(ticket+.5)/game.throneWeight;
+  const battle={mode:3,rateLevels:profile.rateLevels};
+  game.prepareRewards(battle);
+  const top=battle.drops.filter(d=>d.q===4);
+  assert.equal(top.length,1);
+  counts.set(top[0].id,(counts.get(top[0].id)||0)+1);
+}
+for(let g=0;g<=weaponGroup;g++) for(const it of groups[g]){
+  assert.equal(counts.get(it.id),g===weaponGroup?1:10);
+}
+for(const mode of [0,1,2,3]) for(const side of [0,1]){
+  let draw=0;
+  math.random=()=>draw++<5?0:side*.999999;
+  const b={mode,rateLevels:profile.rateLevels,talents:profile.talents,maxCombo:0};
+  game.prepareRewards(b);
+  assert.equal(b.drops.length,5);
+  assert.equal(b.drops[0].q,4);
+  assert.equal(groups[weaponGroup].some(it=>it.id===b.drops[0].id),mode===3 && side===1);
+  const before=profile.stones;
+  game.collect(b);
+  assert.equal(profile.stones-before,[[0,0],[2,4],[0,0],[4,6]][mode][side]);
+}
+console.log('王座共池 1545 份权重、各关超凡范围与星锻石数量通过');
 profile.book[168]=4;
 game.activateSet(0);
 assert.equal(game.buildStats().finalDamage,60);
@@ -69,3 +127,20 @@ for(const job of Object.keys(heroes)){
   console.log(heroes[job].job,wins+'/'+total,(100*wins/total).toFixed(2)+'%');
   assert.ok(wins/total>=.95);
 }
+// 从结算页出现开始计时，掉落演出不占用倒计时，下一轮也要重置为 2 秒。
+for(const fps of [30,60,120]){
+  resultShown=false;
+  const result=game.fight('blade',9,170,1440);
+  assert.equal(result.cleared,1);
+  profile.repeat=true;
+  for(let i=0;i<fps*2 && !resultShown;i++) game.tick(1/fps);
+  assert.equal(resultShown,true);
+  assert.equal(result.repeatTime,2);
+  for(let i=0;i<fps*2-1;i++) game.tick(1/fps);
+  assert.equal(game.current,result);
+  for(let i=0;i<2 && game.current===result;i++) game.tick(1/fps);
+  assert.notEqual(game.current,result);
+  assert.equal(game.current.active,true);
+  assert.equal(game.current.repeatTime,2);
+}
+console.log('自动连刷结算倒计时 2 秒通过（30 / 60 / 120 帧）');

@@ -11,17 +11,19 @@ function validProfile(p){
     uint(h.mode,routes.length-1) && isWearableSet(h.activeSet) &&
     array(h.talents,talents.length,v=>uint(v,5)) &&
     array(h.rateLevels,tiers.length,v=>uint(v,maxRateLevel)) && h.rateLevels[0]===0 &&
-    // 武器可锻造到超凡，但锻造不能算作超凡掉落。
-    itemMap(h.book,(it,q)=>uint(q,tiers.length-1) && (canDropQuality(it,q) || (it.set===weaponGroup && q===4))) &&
+    itemMap(h.book,(it,q)=>uint(q,tiers.length-1) && canDropQuality(it,q)) &&
     (h.weaponId==null || (uint(h.weaponId) && items[h.weaponId]?.slot===0 && h.book[h.weaponId]!=null)) &&
     groups[commonGroup].every(it=>h.book[it.id]===0) &&
     array(h.gear,slots.length,(id,slot)=>uint(id) && items[id]?.slot===slot && h.book[id]!=null) &&
-    itemMap(h.tuning,(it,v)=>uint(v,2) && h.book[it.id]>0) &&
+    // 接受旧版存档字段，加载后删除。新档的锻造记录必须属于本人持有的职业武器，且逐档不重复。
+    (h.tuning===undefined || itemMap(h.tuning,(it,v)=>uint(v,2) && h.book[it.id]>0)) &&
+    (h.forged===undefined || itemMap(h.forged,(it,v)=>it.set===weaponGroup && h.book[it.id]>=2 &&
+      Array.isArray(v) && v.length>0 && v.every((q,i)=>uint(q,h.book[it.id]) && q>=2 && (!i || q>v[i-1])))) &&
     // 旧版套装、武器曾掉落稀有，不能用当前掉落池回查全部历史。
-    itemMap(h.dropCounts,(it,v)=>array(v,tiers.length,n=>uint(n)) && (it.set!==weaponGroup || v[4]===0)) &&
+    itemMap(h.dropCounts,(it,v)=>array(v,tiers.length,n=>uint(n)) && (it.set!==weaponGroup || !v[4] || h.book[it.id]===4)) &&
     Array.isArray(h.recent) && h.recent.length<=library.length &&
     h.recent.every(id=>uint(id) && h.book[id]!=null);
-  if(!object(p) || !Object.keys(p).every(k=>Object.hasOwn(profile,k))) return false;
+  if(!object(p) || !Object.keys(p).every(k=>k==='tuning' || Object.hasOwn(profile,k))) return false;
   if(!uint(p.gold) || !uint(p.shards) || (p.stones!==undefined && !uint(p.stones)) ||
      !['sound','music','shake','repeat'].every(k=>typeof p[k]==='boolean')) return false;
   // 旧档完全没有角色栏。新档缺少部分角色信息时不能误当成旧档读取。
@@ -34,8 +36,10 @@ function validProfile(p){
   // 同职业可以有多个角色，但角色名必须唯一。备用栏只保留完整的个人进度。
   const names=new Set([p.heroName]);
   for(const [slot,h] of Object.entries(p.reserves)){
-    if(!slotIds.includes(slot) || slot===p.slotId || !object(h) || Object.keys(h).length!==heroKeys.length ||
-       !heroKeys.every(k=>Object.hasOwn(h,k) && h[k]!==undefined) || !validHero(h) || names.has(h.heroName)) return false;
+    if(!slotIds.includes(slot) || slot===p.slotId || !object(h) ||
+       !Object.keys(h).every(k=>k==='tuning' || heroKeys.includes(k)) ||
+       !heroKeys.every(k=>k==='forged' || (Object.hasOwn(h,k) && h[k]!==undefined)) ||
+       !validHero(h) || names.has(h.heroName)) return false;
     names.add(h.heroName);
   }
   return true;
@@ -52,7 +56,10 @@ const cloud=window.cloud=(()=>{
     const keys=Object.keys(a);
     return keys.length===Object.keys(b).length && keys.every(k=>Object.hasOwn(b,k) && sameData(a[k],b[k]));
   }
-  const same=(a,b)=>Object.keys(defaults).every(key=>sameData(a[key]??defaults[key],b[key]??defaults[key]));
+  function same(left,right){
+    const a=migrateProfile(left),b=migrateProfile(right);
+    return Object.keys(defaults).every(key=>sameData(a[key]??defaults[key],b[key]??defaults[key]));
+  }
   let client,account,guest,message='',recovery=false;
   function refresh(){
     const button=$('#cloudSave');

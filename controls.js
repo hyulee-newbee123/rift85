@@ -29,6 +29,7 @@ function updateHud(){
     b.shownHero=profile.heroId;
     const hero=heroes[profile.heroId];
     $('.identity strong').textContent=profile.heroName;
+    $('.identity i').textContent=hero.job;
     $('#portrait i').style.cssText=tileStyle(hero.portrait);
     buttons.forEach((btn,i)=>{
       btn.querySelector('i').style.cssText=tileStyle(skillIcon(i));
@@ -267,7 +268,7 @@ root.addEventListener('click',e=>{
   if(btn && ready){btn.blur();sfx.play('click');dispatchAction(btn.dataset.act,btn);}
   else if(e.target===$('#modal')) closePanel();
 });
-let last=0;
+let last=0,lastLobbyFrame=0;
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);
   last=now;
@@ -275,6 +276,9 @@ function loop(now){
   if(!modal && !document.hidden){
     tick(dt);
     draw();
+  }else if(!document.hidden && (modal==='heroes' || modal==='create') && now-lastLobbyFrame>=1000/24){
+    paintHeroCards(now/1000);
+    lastLobbyFrame=now;
   }
   requestAnimationFrame(loop);
 }

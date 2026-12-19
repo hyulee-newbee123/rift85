@@ -51,7 +51,7 @@ function loadArt(name,onProgress=()=>{}){
   if(art[name]) return Promise.resolve(art[name]);
   if(!pendingArt.has(name)){
     const pending=decodeArt(name,onProgress).then(img=>{
-      const frames={gunner:5,dragon:2,duelist:1,mage:2};
+      const frames={dragon:2,duelist:1};
       if(frames[name]){
         // 透明边缘预乘一次，避免角色切帧时叠出底色方框。
         const sheet=document.createElement('canvas');
@@ -61,7 +61,7 @@ function loadArt(name,onProgress=()=>{}){
         for(let i=0;i<frames[name];i++) c.drawImage(img,0,0);
         art[name]=sheet;
       }else art[name]=img;
-      if(['icons','gear','arsenal','grimoire','title','lobby'].includes(name)||name.startsWith('suits')){
+      if(['icons','gear','arsenal','grimoire','eclipse','lobby'].includes(name)||name.startsWith('suits')){
         document.documentElement.style.setProperty('--'+name,'url("'+img.src+'")');
       }
       return art[name];
@@ -83,11 +83,11 @@ function loadScene(mode){
   if(profile.heroId!=='blade') loadHero(profile.heroId).catch(()=>{});
 }
 function loadHero(id){
-  return Promise.all([id,id==='mage'?'grimoire':'arsenal'].map(name=>loadArt(name)));
+  return Promise.all([actorAtlas[id],id==='mage'?'grimoire':'arsenal'].map(name=>loadArt(name)));
 }
 function preloadExtras(){
   // 首屏就绪后再缓存备用角色和各套装，避免堵住启动所需的资源。
-  const names=['lobby','arsenal','gunner','mage','grimoire','duelist','dragon',...Array.from({length:5},(_,i)=>'suits'+i)];
+  const names=['lobby','marksman','sorceress','arsenal','grimoire','duelist','dragon',...Array.from({length:5},(_,i)=>'suits'+i)];
   async function worker(){
     while(names.length) await loadArt(names.shift()).catch(()=>{});
   }
@@ -96,16 +96,16 @@ function preloadExtras(){
 window.addEventListener('online',()=>{
   if(!game) return;
   loadScene(game.mode);
-  loadArt('title').catch(()=>{});
+  loadArt('eclipse').catch(()=>{});
   preloadExtras();
 });
 
 async function prepareArt(){
   const mode=playableMode(profile.mode),scene=scenes[mode];
-  const required=['hero','runner','foes','strike','icons','gear',scene];
-  if(profile.heroId==='gunner') required.push('gunner','arsenal');
-  if(profile.heroId==='mage') required.push('mage','grimoire');
-  loadArt('title').catch(()=>{});
+  const required=['runner','foes','strike','icons','gear',scene];
+  if(profile.heroId==='gunner') required.push('marksman','arsenal');
+  if(profile.heroId==='mage') required.push('sorceress','grimoire');
+  loadArt('eclipse').catch(()=>{});
   const fractions=required.map(()=>0);
   function report(i,value){
     fractions[i]=value;

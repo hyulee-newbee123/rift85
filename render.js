@@ -2,9 +2,6 @@
 const canvas=$('#world'),ctx=canvas.getContext('2d',{alpha:false});
 const art={};
 const scenes=['court','hall','stars','throne'];
-const heroFrames=[[8,0,450,333,226,327],[516,15,453,294,784,303],[1084,14,343,309,1281,317],
-  [26,341,384,325,270,660],[515,377,518,270,686,640],[1060,399,443,246,1236,639],
-  [10,675,450,349,245,1018],[557,655,344,332,797,980],[1037,710,411,314,1286,1018]];
 const enemyFrames=[[4,0,618,626,311,620],[628,132,626,404,284,389],
   [0,767,625,356,275,346],[627,638,627,594,258,580]];
 const strikeFrames=[[16,108,605,332,298,320],[666,99,540,477,257,308],
@@ -71,64 +68,9 @@ function sigil(x,y,color,r){
   }
   ctx.restore();
 }
-// 角色动作按脚底对齐，施法时保持法杖和弹道起点一致。
-const mageFrames=[
-  [0,0,414,398,219,384],[418,0,417,397,590,385],[836,0,418,385,1024,385],
-  [0,400,418,445,201,823],[420,401,399,444,636,833],[836,386,418,459,1055,835],
-  [0,848,383,406,201,1230],[383,848,418,406,620,1208],[801,848,453,406,1050,1192]
-];
-function spriteHero(x,y,face,frame,opacity=1){
-  if(profile.heroId==='mage' && art.mage){
-    const [sx,sy,w,h,ax,ay]=mageFrames[frame];
-    ctx.save();ctx.globalAlpha*=opacity;ctx.translate(x,y);ctx.scale(face*.537,.537);
-    ctx.drawImage(art.mage,sx,sy,w,h,sx-ax,sy-ay,w,h);
-    ctx.restore();return;
-  }
-  if(profile.heroId==='gunner' && art.gunner){
-    const row=Math.floor(frame/3),col=frame%3;
-    const foot=[382,382,382,378,387,384,367,373,367][frame];
-    const anchor=[198,190,193,177,205,209,205,195,205][frame];
-    ctx.save();ctx.globalAlpha*=opacity;ctx.translate(x,y);ctx.scale(face*.54,.54);
-    ctx.drawImage(art.gunner,col*400,row*400,400,400,-anchor,-foot,400,400);
-    ctx.restore();return;
-  }
-  const [sx,sy,w,h,ax,ay]=heroFrames[frame];
-  ctx.save();ctx.globalAlpha*=opacity;
-  ctx.translate(x,y);ctx.scale(face,1);
-  const size=.641;
-  ctx.drawImage(art.hero,sx,sy,w,h,(sx-ax)*size,(sy-ay)*size,w*size,h*size);
-  ctx.restore();
-}
 function paintHero(p){
-  if(profile.heroId==='mage' && art.mage){
-    const frame=p.run && !p.attack?(p.pace>.84?8:p.pace>.47?7:6):p.frame;
-    const y=p.y-p.lift-4-(p.run?14:0)-Math.sin(time*3.2)*4;
-    glow(p.x,p.y-5,90,13,'#af78ff',.36);
-    if(p.attack?.k===4){
-      sigil(p.x,p.y,'#9d63ff',117);
-      glow(p.x,y-99,79,188,'#bcaaff',.82);
-    }
-    spriteHero(p.x,y,p.face,frame,p.attack?.k===4?.55:1);
-    if(frame===0) lightStar(p.x-p.face*24,y-186,7+3*Math.sin(time*7),'#ffe8ff',time);
-    return;
-  }
-  if(profile.heroId==='gunner' && art.gunner){
-    const run=p.run && !p.attack,phase=(p.stride||0)*4;
-    const frame=run?[6,7,8,7][Math.floor(phase)%4]:p.frame;
-    const lift=run?Math.abs(Math.sin(phase*Math.PI*.5))*9:p.lift+(frame===0?2*Math.sin(time*3.9):0);
-    spriteHero(p.x,p.y-lift,p.face,frame,p.inv>0 && Math.sin(time*38)>.1?.7:1);
-    return;
-  }
-  if(p.run) return drawRunner(p);
-  const y=p.y-p.lift-(p.frame===0?1.8+1.8*Math.sin(time*3.9):0);
-  if(p.inv>0 && !p.attack) glow(p.x,p.y-94,100,171,'#77caff',.42);
-  spriteHero(p.x,y,p.face,p.frame,p.inv>0 && !p.attack?.k && Math.sin(time*42)>.2?.65:1);
-  if(!p.frame){
-    ctx.save();ctx.globalCompositeOperation='lighter';
-    glow(p.x+p.face*102,y-44,37,18,'#ff391a',.29);
-    lightStar(p.x+p.face*105,y-44,3+Math.pow(Math.max(0,Math.sin(time*2)),6)*12,'#fff3cc',.12);
-    ctx.restore();
-  }
+  if(art[actorAtlas[profile.heroId]]) paintActor(p);
+  else glow(p.x,p.y-85,45,115,'#ffe1a4',.66);
 }
 function hpBar(e,x,y,width){
   ctx.save();ctx.translate(x,y);
@@ -315,10 +257,17 @@ function paintTelegraph(e){
     if(a.big) label(dragon?'龙焰吐息':'星蚀斩',a.x,a.y+a.r*.54+19,22,dragon?'#ffc063':'#80eaff');
   }
 }
+// 背景始终等比，直接取画面中心。战斗时在边缘多留震屏余量。
+function drawBackdrop(c,img,w,h,margin=0){
+  const dw=w+margin*2,dh=h+margin*2;
+  const ratio=Math.min(img.width/dw,img.height/dh);
+  const sw=dw*ratio,sh=dh*ratio;
+  c.drawImage(img,(img.width-sw)/2,(img.height-sh)/2,sw,sh,-margin,-margin,dw,dh);
+}
 function paintArena(){
   const b=game;
   const bg=sceneImage(b.mode);
-  if(bg) ctx.drawImage(bg,-8,-8,W+16,H+16);
+  if(bg) drawBackdrop(ctx,bg,W,H,8);
   else{ctx.fillStyle='#1d1636';ctx.fillRect(0,0,W,H);}
   if(b.mode){
     ctx.fillStyle=b.mode===1?'#1a071d36':b.mode===3?'#061c2133':'#04103635';
@@ -377,7 +326,9 @@ function drawSlash(f,u){
 }
 function paintEffect(f){
   const u=f.t/f.dur,t=f.t;
-  ctx.save();ctx.translate(f.x,f.y);
+  const origin=f.type==='bullet'||f.type==='orb'||f.type==='ice'?f.release?.origin:null;
+  const {x,y}=origin||f;
+  ctx.save();ctx.translate(x,y);
   if(f.type==='text'){
     const size=(f.crit?46:32)*(1+.3*Math.sin(Math.min(1,u*5)*Math.PI));
     ctx.globalAlpha=Math.min(1,(1-u)*3);
@@ -385,9 +336,12 @@ function paintEffect(f){
   }else{
     ctx.globalCompositeOperation='lighter';
     ctx.globalAlpha=1-u;
-    if(f.type==='echo') spriteHero(0,0,f.face,f.frame,.48);
+    if(f.type==='echo' && f.pose){
+      ctx.scale(f.face,1);ctx.globalAlpha*=.38;
+      actorModel(ctx,profile.heroId,f.pose);
+    }
     if(['orb','ice','star','moon'].includes(f.type)){
-      const dx=f.tx-f.x,dy=f.ty-f.y,moon=f.type==='moon',ice=f.type==='ice';
+      const dx=f.tx-x,dy=f.ty-y,moon=f.type==='moon',ice=f.type==='ice';
       const r=moon?56:ice?19:15;
       ctx.globalAlpha=1;
       for(let j=5;j>=0;j--){
@@ -411,12 +365,8 @@ function paintEffect(f){
       }
     }
     if(f.type==='bullet' || f.type==='shell'){
-      const dx=f.tx-f.x,dy=f.ty-f.y,shell=f.type==='shell',len=Math.hypot(dx,dy);
+      const dx=f.tx-x,dy=f.ty-y,shell=f.type==='shell',len=Math.hypot(dx,dy);
       ctx.rotate(Math.atan2(dy,dx));
-      if(!shell && u<.7){
-        glow(0,0,56,29,f.color,1-u);
-        lightStar(0,0,38*(1-u),'#ffe7ac');
-      }
       ctx.translate(len*u,0);ctx.globalAlpha=1;
       const tail=Math.min(len*u,shell?245:f.k===1?309:109),r=shell?17:f.k===1?8:5;
       polygon([-tail,0,-6,-r,9,0,-6,r],f.color);

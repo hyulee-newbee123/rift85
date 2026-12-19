@@ -37,6 +37,7 @@ const bossProfiles=[
   {name:routes[2][2],hp:345000,damage:6600,speed:236,recovery:.94,strikeDelay:.67,heavyDelay:.94,heavyEvery:2},
   {name:routes[3][2],hp:525000,damage:9400,speed:255,recovery:.87,strikeDelay:.62,heavyDelay:.86,heavyEvery:2}
 ];
+const resultDelay=1.4,repeatDelay=2;
 const input={keys:new Set(),stick:[0,0],hold:false,queue:null,focus:null};
 let W=1440,H=810,scale=1,portrait=false,time=0,game,modal='',auto=false,ready=false;
 const courtY = () => H*.735;
@@ -56,13 +57,13 @@ function newBattle(mode=profile.mode){
   // 固定远程职业初始射距，避免宽屏玩家白赚领主赶路的输出时间。
   const coreX=W*.635,startX=rangedActions()?coreX-550:W*.265;
   const player={x:startX,y,face:1,hp:stat.hp,mp:100,cd:[0,0,0,0,0],attack:null,stride:0,vx:0,vy:0,pace:0,
-    chain:0,run:false,stun:0,inv:0,last:-2,frame:0,lift:0};
+    chain:0,run:false,stun:0,inv:0,last:-2,release:null};
   const core=enemy(0,coreX,y-6,Math.round(18700*hard));
   const enemies=[enemy(1,W*.461,y+15,Math.round(14400*hard)),
     enemy(2,W*.479,y-46,Math.round(11700*hard)),enemy(1,W*.779,y-39,Math.round(14800*hard))];
   game={mode,player,stat,core,enemies,
     stage:'guard',active:false,event:'',elapsed:0,combo:0,streak:0,maxCombo:0,fx:[],shots:[],
-    shake:0,freeze:0,white:0,red:0,transition:0,cleared:0,quality:-1,drops:[],repeatTime:4,grace:0};
+    shake:0,freeze:0,white:0,red:0,transition:0,cleared:0,quality:-1,drops:[],repeatTime:repeatDelay,grace:0};
   $('#result').hidden=true;
   $('#game').classList.remove('finished');
   $('#stageName').textContent=routes[mode][0];
@@ -125,8 +126,6 @@ function endFight(win){
   b.active=false;
   b.transition=0;
   b.player.attack=null;
-  b.player.lift=0;
-  b.player.frame=win?0:rangedActions()?3:8;
   b.shots.length=0;
   b.player.run=false;
   b.combo=0;
@@ -217,7 +216,7 @@ function hurt(e){
   p.hp=Math.max(0,p.hp-dmg);
   p.inv=.48;
   b.red=.35;
-  if(!p.attack){ stopRun(p);p.stun=.15; p.frame=rangedActions()?3:8; }
+  if(!p.attack){ stopRun(p);p.stun=.15; }
   sfx.play('hurt');
   impact(8);
   sparks(p.x,p.y-94,'#ff535e');
@@ -243,7 +242,6 @@ function drive(p,vx,vy,dt){
   const distance=Math.hypot(x-p.x,(y-p.y)*1.79);
   p.x=x;p.y=y;
   if(Math.abs(vx)>Math.max(6,.36*Math.abs(vy)) && p.vx*vx>=0) p.face=Math.sign(vx);
-  p.frame=0;
   if((brake && Math.abs(p.vx)+Math.abs(p.vy)<5) || distance<.001 || dt<=0){
     stopRun(p);
     return;
@@ -339,7 +337,7 @@ function fireRound(target,k,index,action){
     x=p.x+face*90;y=p.y-145;
     dur=clamp(Math.hypot(tx-x,ty-y)/(k===1?6500:3700),.075,.22);
   }
-  const shot={type,x,y,tx,ty,t:0,dur,k,index,face,color,
+  const shot={type,x,y,tx,ty,t:0,dur,k,index,face,color,release:p.release,
     target,stage:b.stage,power:skills[k][6]*(k===0 && p.chain===2?1.55:1)};
   b.shots.push(shot);
   b.fx.push(shot);
@@ -380,6 +378,9 @@ function performRanged(a,dt,dx,dy){
   if(a.aim) p.face=Math.sign(a.aim.x-p.x)||p.face;
   if(!a.interrupted && a.aim && a.next<times.length && a.t>=times[a.next]){
     const index=a.next++;
+    // 每波共用同一出手位置，双枪交替开火，法师分别从掌心和杖尖发射。
+    const near=magic?k===1:k===2?index%2===1:k===0 && p.chain===2;
+    p.release={k,at:time,near};
     if(magic){ if(!index) sfx.play('cast'); }
     else if(k!==3) sfx.play('gunshot');
     if(!k) fireRound(a.aim,k,index,action);
@@ -392,51 +393,34 @@ function performRanged(a,dt,dx,dy){
       fireRound(e,k,index,action);
     }
   }
-  if(magic){
-    p.frame=[1,2,4,5][k];
-    if(k===2 || k===3) p.lift=Math.sin(a.t/skills[k][4]*Math.PI)*(k===2?16:42);
-    return;
-  }
-  const since=a.next?a.t-times[a.next-1]:-1,recoil=since>=.035 && since<.105;
-  p.frame=k===3?5:recoil?4:k===2?2:k===1?3:1;
 }
 function perform(a,dt,dx=0,dy=0){
   const b=game,p=b.player,k=a.k,sk=skills[k],f=p.face;
   a.t+=dt;
   const t=clamp(a.t/sk[4],0,1),v=1-(1-t)**3;
-  p.lift=0;
   if(a.aim){
     performRanged(a,dt,dx,dy);
-    if(t>=1){p.attack=null;p.frame=0;p.lift=0;}
+    if(t>=1) p.attack=null;
     return;
   }
   if(k===0){
-    p.frame=t<.28?3:t<.7?[4,5,6][p.chain]:[5,6,4][p.chain];
     p.x=a.sx+f*Math.min(30,Math.max(0,Math.abs(a.tx-a.sx)-90))*v;
   }else if(k===4 && profile.heroId==='mage'){
-    p.frame=3;
     if(!a.blinked && t>=.25){
       a.blinked=true;
-      emit('echo',p.x,p.y,.22,{face:f,frame:3});
+      emit('echo',p.x,p.y,.22,{face:f,pose:p.motion?.current});
       emit('ring',p.x,p.y,.24,{color:'#b699ff',r:115});
       p.x=clamp(a.sx+a.dx*237,69,W-69);
       p.y=clamp(a.sy+a.dy*133,H*.661,H*.866);
       emit('ring',p.x,p.y,.28,{color:'#85eaff',r:125});
     }
   }else if(k===1 || k===4){
-    p.frame=k===1?(t<.26?1:t<.68?4:5):profile.heroId==='gunner'?3:t<.63?2:1;
     if(k===4){ p.x=a.sx+a.dx*v*237; p.y=a.sy+a.dy*v*133; }
     else{ p.x=a.sx+f*v*Math.max(0,Math.abs(a.tx-a.sx)-82); p.y=a.sy+(a.ty-a.sy)*v; }
     if(t<.8 && (!a.trail || a.t-a.trail>.035)){
-      emit('echo',p.x,p.y,.2,{face:f,frame:p.frame});
+      emit('echo',p.x,p.y,.2,{face:f,pose:p.motion?.current});
       a.trail=a.t;
     }
-  }else if(k===2){
-    p.frame=[3,4,5,6][Math.floor(t*15)%4];
-    p.lift=Math.sin(t*Math.PI)*18;
-  }else if(k===3){
-    p.lift=t<.45?Math.sin(t/.45*Math.PI)*124:0;
-    p.frame=t<.14?3:t<.4?7:t<.47?4:5;
   }
   if(a.next<sk[5].length && a.t>=sk[5][a.next]){
     const n=a.next++;
@@ -444,7 +428,8 @@ function perform(a,dt,dx=0,dy=0){
       if(n===0){ b.white=.53;emit('meteor',a.tx,a.ty,.64,{}); }
       impact(13);
     }else{
-      emit('slash',p.x,p.y-91-p.lift,k===2?.25:.23,{k,face:f,index:k===0?p.chain:n});
+      const lift=k===2?Math.sin(t*Math.PI)*18:0;
+      emit('slash',p.x,p.y-91-lift,k===2?.25:.23,{k,face:f,index:k===0?p.chain:n});
     }
     for(const e of a.interrupted?[]:liveTargets()){
       const dist=Math.abs(e.x-p.x),depth=Math.abs(e.y-p.y);
@@ -454,7 +439,7 @@ function perform(a,dt,dx=0,dy=0){
       if(close) hit(e,k,sk[6]*(k===0 && p.chain===2?1.55:1));
     }
   }
-  if(t>=1){p.attack=null;p.frame=0;p.lift=0;}
+  if(t>=1) p.attack=null;
 }
 function tickPlayer(dt){
   const b=game,p=b.player;
@@ -532,11 +517,11 @@ function tick(dt){
       if(b.transition<1.36 && Math.hypot(p.x-W*.285,p.y-courtY())>3){
         pursue(p,W*.285,courtY(),Math.max(520,W*.55),dt);
       }else{
-        stopRun(p);p.face=1;p.frame=0;
+        stopRun(p);p.face=1;
       }
     }
-    if(prev<1.4 && b.transition>=1.4) showResult();
-    if(b.transition>=1.4 && b.cleared>0 && auto && profile.repeat){
+    if(prev<resultDelay && b.transition>=resultDelay) showResult();
+    if(prev>=resultDelay && b.cleared>0 && auto && profile.repeat){
       b.repeatTime-=dt;
       if(b.repeatTime<=0) newBattle();
       else updateRepeat();

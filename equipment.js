@@ -23,6 +23,10 @@ function rateCost(q,level=profile.rateLevels[q]){
   // 每 10 级增加一个基数，按平方计费并取整到百位。
   return Math.round(rateBaseCosts[q]*(10+level)**2/10000)*100;
 }
+const stoneRanges=[null,[2,4],null,[4,6]];
+function stoneRangeText(mode){
+  return stoneRanges[mode].join('～');
+}
 const colors = ['#c499ff','#ff8bd5','#ffce52','#ff6b49','#76fff3'];
 const slots = ['武器','上衣','下装','头肩','腰带','鞋','手镯','项链','戒指','辅助装备','魔法石','耳环'];
 const slotIcon = [8,9,10,11,12,13,16,14,15,17,18,19];
@@ -58,6 +62,13 @@ heroes.blade.weapons.forEach((name,i)=>defineItem(168+i,weaponGroup,0,name,20+i)
 slots.forEach((name,i)=>defineItem(173+i,commonGroup,i,'班图族的'+name,i===0?20:slotIcon[i]));
 const library=Object.values(items);
 const groups=sets.map((_,g)=>library.filter(it=>it.set===g));
+// 日蚀王座共用一个超凡池，按单件赋权。套装每件 10 份，职业武器每把 1 份。
+const throneGear=groups.slice(0,suitCount).flat(),pieceWeight=10;
+const gearWeight=throneGear.length*pieceWeight,throneWeight=gearWeight+groups[weaponGroup].length;
+const throneWeaponPercent=Number((groups[weaponGroup].length*100/throneWeight).toFixed(3))+'%';
+function throneDrop(ticket){
+  return ticket<gearWeight?throneGear[Math.floor(ticket/pieceWeight)]:groups[weaponGroup][ticket-gearWeight];
+}
 const forgeCosts=[0,6,12,24,0];
 const potentialTiers=[[6,6],[15,16],[30,30]];
 const throneThreshold=44,damagePerTranscendent=5;
@@ -70,13 +81,13 @@ function nextThreshold(n){
   return potentialTiers.find(([need])=>need>n)?.[0]??(Math.floor(n/5)+1)*5;
 }
 
-// book 保存持有的最高品质，dropCounts 单独记录每件装备各品质的实际掉落数。
+// book 保留最高品质，dropCounts 只记录掉落。每把武器的各档品质最多锻造一次。
 const KEY='eclipse.court.85.v1';
 const commonBook=Object.fromEntries(groups[commonGroup].map(it=>[it.id,0]));
 // 保留原有扁平存档作为出战角色，其他角色只存各自的进度，货币始终在账号上。
 const slotIds=['s1','s2','s3','s4','s5'];
 const validHeroName=name=>typeof name==='string' && /^[\u3400-\u9fffA-Za-z0-9_·]{1,8}$/.test(name);
-const newHero=(heroId='blade',heroName=heroes[heroId].name)=>({heroId,heroName,runs:0,book:{...commonBook},tuning:{},
+const newHero=(heroId='blade',heroName=heroes[heroId].name)=>({heroId,heroName,runs:0,book:{...commonBook},forged:{},
   activeSet:commonGroup,gear:groups[commonGroup].map(it=>it.id),weaponId:null,
   dropCounts:{},dropStart:0,
   recent:[],talents:[0,0,0],rateLevels:tiers.map(()=>0),
@@ -115,6 +126,34 @@ function switchHero(slot){
   return true;
 }
 let writable=true;
+// 旧档没有独立锻造记录。完整掉落记录中，高于最高掉落品质的每一档只能来自逐级锻造。
+// 中途才开始计数的旧档只补记能确认的超凡武器，不猜测之前走过哪些档位。
+function migrateHero(h){
+  if(h.forged && !Object.hasOwn(h,'tuning')) return h;
+  const {tuning,...hero}=h;
+  if(!hero.forged){
+    hero.forged={};
+    for(const {id} of groups[weaponGroup]){
+      const held=hero.book?.[id],counts=hero.dropCounts?.[id];
+      if(!Number.isInteger(held) || held<2 || held>=tiers.length) continue;
+      const highest=counts?.reduce((last,n,q)=>n>0?q:last,-1)??-1;
+      const base=hero.dropStart===0 && highest>=1?highest:Math.max(highest,3);
+      if(held>base) hero.forged[id]=Array.from({length:held-base},(_,i)=>base+i+1);
+    }
+  }
+  return hero;
+}
+function migrateProfile(data){
+  const active=migrateHero(data);
+  let result=active;
+  for(const [slot,hero] of Object.entries(data.reserves||{})){
+    const next=migrateHero(hero);
+    if(next===hero) continue;
+    if(result===active) result={...active,reserves:{...data.reserves}};
+    result.reserves[slot]=next;
+  }
+  return result;
+}
 function migrateItems(){
   let changed=groups[commonGroup].some(it=>profile.book[it.id]!==0);
   Object.assign(profile.book,commonBook);
@@ -133,7 +172,6 @@ function migrateItems(){
     if(it && (q>0 || it.set===commonGroup)) continue;
     if(it && profile.gear[it.slot]===it.id) profile.gear[it.slot]=groups[commonGroup][it.slot].id;
     delete profile.book[id];
-    delete profile.tuning[id];
     delete profile.dropCounts[id];
     changed=true;
   }
@@ -150,7 +188,8 @@ function migrateItems(){
   return changed;
 }
 // 游客档仍使用原键。只读取角色字段，避免把账号信息或战斗现场混进存档。
-function restoreProfile(saved){
+function restoreProfile(data){
+  const saved=migrateProfile(data);
   const defaults=newProfile();
   for(const key of Object.keys(defaults)) profile[key]=saved[key]??defaults[key];
   if(!Object.hasOwn(heroes,profile.heroId)) profile.heroId='blade';
@@ -161,7 +200,7 @@ function restoreProfile(saved){
   const updated=migrateItems();
   const group=isWearableSet(saved.activeSet)?saved.activeSet:previousSet();
   activateSet(group);
-  return updated || group!==saved.activeSet || profile.gear.some((id,i)=>id!==saved.gear[i]);
+  return saved!==data || updated || group!==saved.activeSet || profile.gear.some((id,i)=>id!==saved.gear[i]);
 }
 try{
   const raw=localStorage.getItem(KEY),saved=JSON.parse(raw);
@@ -182,20 +221,19 @@ function save(){
 }
 function tier(id){return profile.book[id]??-1;}
 function dropCount(id,q){return profile.dropCounts[id]?.[q]??0;}
+function forgeCount(id,q){return profile.forged[id]?.includes(q)?1:0;}
+function acquiredCount(id,q){return dropCount(id,q)+forgeCount(id,q);}
 function canDropQuality(it,q){
   if(it.set===commonGroup) return q===0;
-  return q>=1 && q<tiers.length && (q!==4 || it.set<suitCount);
+  return q>=1 && q<tiers.length;
 }
-function tuneLevel(id){return profile.tuning[id]||0;}
-function canTune(it){return it.set<suitCount && tier(it.id)>0 && tier(it.id)<4;}
-function tunePrice(id){return [0,1500,4400,9500][tier(id)];}
 function pointsFor(id){
   if(!(items[id]?.set<suitCount) || tier(id)<1) return 0;
-  return tier(id)+1+tuneLevel(id)*.25;
+  return tier(id)+1;
 }
 function power(id,q=tier(id)){
   if(id==null || q<0) return 0;
-  return [125,205,335,510,730][q]*(items[id].slot===0?3:1)+tuneLevel(id)*25;
+  return [125,205,335,510,730][q]*(items[id].slot===0?3:1);
 }
 function potential(gear=profile.gear){
   const points=sets.map(()=>0);
@@ -240,6 +278,7 @@ function forgeWeapon(id){
   if(!cost || profile.stones<cost) return false;
   profile.stones-=cost;
   profile.book[id]++;
+  (profile.forged[id]??=[]).push(tier(id));
   activateSet(profile.activeSet);
   return true;
 }
@@ -288,18 +327,19 @@ const talents=[
   ['意外之喜','每级增加 5% 宝藏降临概率，触发后基础金币翻倍。'],
   ['裂隙共鸣','每级增加 10% 额外获得 1 枚魔晶的概率。']
 ];
-function makeDrop(q){
+function makeDrop(q,mode){
   if(q===0) return {id:pick(groups[commonGroup]).id,q};
+  if(q===4 && mode===3) return {id:throneDrop(roll(throneWeight)).id,q};
   if(q<4 && Math.random()<.14) return {id:pick(groups[weaponGroup]).id,q};
   const eligible=groups[roll(suitCount)].filter(it=>canDropQuality(it,q));
   return {id:pick(eligible).id,q};
 }
 function prepareRewards(b){
-  // 各档独立判定，装备始终从同一随机池抽取。
+  // 先独立判定各档品质，命中后再从当前关卡的对应池中抽取一件。
   const won=dropRates.map((_,q)=>Math.random()<rateFor(q,b.mode,b.rateLevels));
   b.drops=[];
   for(let q=won.length-1;q>=0;q--){
-    if(won[q]) b.drops.push(makeDrop(q));
+    if(won[q]) b.drops.push(makeDrop(q,b.mode));
   }
   b.quality=Math.max(...b.drops.map(drop=>drop.q));
 }
@@ -307,7 +347,8 @@ function collect(b){
   b.gold=1400+roll(900)+b.mode*850;
   if(b.event==='宝藏降临') b.gold*=2;
   b.shards=(b.mode===0?1:0)+(Math.random()<.1*b.talents[2]?1:0)+(b.event==='魔晶涌动'?2:0);
-  b.stones=b.mode===1?2+roll(3):0;
+  const range=stoneRanges[b.mode];
+  b.stones=range?range[0]+roll(range[1]-range[0]+1):0;
   profile.stones+=b.stones;
   for(const drop of b.drops){
     // 只在通关结算时计数，包括同一轮中重复掉落和折金的装备。
@@ -316,7 +357,6 @@ function collect(b){
     const prev=tier(drop.id);
     drop.label=prev<0?'新获得':prev<drop.q?'升品':'已折金';
     if(prev>=0) b.gold+=Math.round(power(drop.id,Math.min(drop.q,prev))*2*(1+.03*b.talents[0]));
-    if(drop.q>prev) delete profile.tuning[drop.id];
     profile.book[drop.id]=Math.max(prev,drop.q);
   }
   profile.gold+=b.gold;

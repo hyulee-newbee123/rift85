@@ -42,7 +42,7 @@ function panel(keepListPosition=false){
     dialog.innerHTML=startPage();
     return;
   }
-  dialog.innerHTML=`<header><strong>${titles[modal]}</strong><span>${modal==='heroes'?'角色 '+(1+Object.keys(profile.reserves).length)+' / '+slotIds.length:'Lv.85　'+profile.heroName}</span>
+  dialog.innerHTML=`<header><strong>${titles[modal]}</strong><span>${modal==='heroes'?'角色 '+(1+Object.keys(profile.reserves).length)+' / '+slotIds.length:heroes[profile.heroId].job+'　'+profile.heroName}</span>
     ${modal==='codex'?`<div class="combatStats">战力 <b>${number(game.stat.score)}</b>　攻击 ${number(game.stat.atk)}　生命 ${number(game.stat.hp)}</div>`:''}
     <div class="wallet"><i class="crystal"></i>魔晶 ${number(profile.shards)} <i class="coin"></i>${number(profile.gold)}</div>
     ${modal==='routes'?button('shop','购买魔晶'):''}
@@ -62,7 +62,10 @@ function panel(keepListPosition=false){
   }
   $$('.routePic').forEach((el,i)=>{
     const paint=image=>{
-      if(el.isConnected) el.getContext('2d').drawImage(image,0,image.height*.06,image.width,image.height*.62,0,0,el.width,el.height);
+      if(!el.isConnected) return;
+      el.width=el.clientWidth*2;
+      el.height=el.clientHeight*2;
+      drawBackdrop(el.getContext('2d'),image,el.width,el.height);
     };
     const preview=sceneImage(i);
     if(preview) paint(preview);
@@ -72,14 +75,14 @@ function panel(keepListPosition=false){
 function startPage(){
   const a=cloud.account,waiting=a && (!a.local || a.conflict);
   return `<div class="intro">
-    <h1>月蚀深渊</h1><div class="introLevel">Lv. 85　深渊挑战</div>
+    <h1>月蚀深渊</h1><div class="introLevel">深渊挑战</div>
     <div class="launchActions">
       ${waiting?button('cloud',a.conflict?'选择存档':'账号与存档',true):
       button('heroes',a?'继续游戏':profile.runs || Object.keys(profile.reserves).length?'继续游客进度':'游客试玩',true)+
       button('cloud',a?'账号与存档':'账号登录')}
     </div>
     <small>${a?cloud.message||'本机保存中':'游客进度保存在本机，登录后可同步云存档'}</small>
-    </div><div class="version">v1.7.0</div>`;
+    </div><div class="version">v1.7.1</div>`;
 }
 function heroesPage(){
   if(!roleAt(chosenSlot)) chosenSlot=profile.slotId;
@@ -88,7 +91,7 @@ function heroesPage(){
     if(!role) return `<button class="roleSlot emptySlot" data-act="createRole" data-slot="${slot}"><b>＋</b>创建角色</button>`;
     const hero=heroes[role.heroId];
     return `<button class="roleSlot" data-act="pickSlot" data-slot="${slot}" data-hero="${role.heroId}" aria-pressed="${slot===chosenSlot}">
-      <span>Lv.85　${hero.job}</span><strong>${role.heroName}</strong>
+      <span>${hero.job}</span><strong>${role.heroName}</strong>
       <canvas width="520" height="515"></canvas><small>图鉴 ${Object.keys(role.book).length}/${library.length}　·　${number(role.runs)} 轮</small></button>`;
   }).join('');
   return `<div class="lineup">${lineup}</div><footer>${button('close',inLobby?'返回首页':'返回')}
@@ -106,17 +109,28 @@ function createPage(){
     <footer>${button('close','返回')}<input id="roleName" aria-label="角色名" maxlength="8" autocomplete="off" placeholder="输入角色名，最多 8 个字">
       ${button('confirmRole','创建角色',true)}</footer></div>`;
 }
+let roleCanvases=[];
 function drawHeroCards(){
   loadArt('lobby').catch(()=>{});
-  for(const el of $$('.heroCard,.roleSlot[data-hero]')){
-    const id=el.dataset.hero,c=el.querySelector('canvas').getContext('2d'),card=modal==='create';
-    loadArt(id==='blade'?'hero':id).then(img=>{
-      if(id==='blade') c.drawImage(img,8,0,450,333,-41,52,621,460);
-      else{
-        const size=img.width/3;
-        c.drawImage(img,card && id==='gunner'?size:0,0,size,img.height/3,0,0,520,520);
-      }
-    }).catch(()=>{});
+  const card=modal==='create';
+  roleCanvases=$$('.heroCard,.roleSlot[data-hero]').map(el=>{
+    const id=el.dataset.hero,c=el.querySelector('canvas').getContext('2d');
+    loadArt(actorAtlas[id]).catch(()=>{});
+    return {id,c,card};
+  });
+  paintHeroCards(0);
+}
+function paintHeroCards(now){
+  for(const {id,c,card} of roleCanvases){
+    if(!art[actorAtlas[id]]) continue;
+    const v=poseAt(id,{stride:0,hp:1},now);
+    c.clearRect(0,0,c.canvas.width,c.canvas.height);
+    c.save();
+    const size=id==='blade'?(card?1.92:1.84):card?2.17:2.1;
+    c.translate(id==='blade'?300:275,card?503:484);
+    c.scale(size,size);
+    actorModel(c,id,v);
+    c.restore();
   }
 }
 async function enterHero(btn){
@@ -148,7 +162,7 @@ function pausePage(){
     <div class="moves">${skills.map((s,i)=>`<div>${tile(skillIcon(i))}<b>${skillName(i)}</b><small>${['J · 长按连击',profile.heroId==='mage'?'K · 冰冻':profile.heroId==='gunner'?'K · 贯穿':'K · 追击','L · 范围','I · 觉醒',profile.heroId==='mage'?'空格 · 瞬移':'空格 · 闪避'][i]}</small></div>`).join('')}</div>
     <p>在左半屏按住拖动摇杆，或按 WASD 移动。点击敌人追击，出现红圈时向外闪避。</p>
     <p>按 T 切换自动战斗，按 B 或 C 打开图鉴换装。结算后按 R 再战。</p>
-    <p class="muted">开启自动连刷后，自动战斗胜利 4 秒后再战。魔晶不足时先刷圣庭补充。</p>
+    <p class="muted">自动连刷仅在自动战斗胜利后生效。结算倒计时 ${repeatDelay} 秒，魔晶不足时先刷圣庭补充。</p>
     <footer>${button('full',document.fullscreenElement?'退出全屏':'全屏显示')}${button('cloud',cloud.account?.conflict?'存档待选择':'账号与存档')}${button('heroes','选择角色')}${button('routes','选择深渊')}${button('close','返回游戏',true)}</footer></div>`;
 }
 // 同一件装备在图鉴、穿戴栏和掉落详情中共用同一个选择。
@@ -213,10 +227,10 @@ function setPreview(g){
 }
 function weaponForge(id){
   const q=tier(id),cost=forgeCosts[q],missing=cost-profile.stones;
-  const hint=q<0?'先从深渊获取这把武器':q===4?'已锻造至最高品质':
+  const hint=q<0?'先从深渊获取这把武器':q===4?'已达最高品质':
     `消耗 ${cost} 个${missing>0?'<br>还差 '+missing+' 个':''}`;
   return `<div class="forgeBar">
-    <i aria-hidden="true"></i><div><b>星锻石　${number(profile.stones)}</b><small>幽影回廊每次通关获得 2～4 个</small></div>
+    <i aria-hidden="true"></i><div><b>星锻石　${number(profile.stones)}</b><small>幽影回廊 ${stoneRangeText(1)} 个 · 日蚀王座 ${stoneRangeText(3)} 个</small></div>
     <div class="forgeCost"><small>${hint}</small>
     ${cost?button('forgeWeapon','锻造至'+tiers[q+1],missing<=0,`data-id="${id}" ${inactive(missing>0)}`):''}</div>
     </div>`;
@@ -238,8 +252,6 @@ function itemDetail(it){
       action=button('equipWeapon',pinned?'已选用':profile.gear[0]===id?'锁定武器':'切换武器',!pinned,
         `data-id="${id}" ${inactive(pinned)}`);
     }
-    if(canTune(it)) action=button('tune',`调试 ${tuneLevel(id)}/3　${number(tunePrice(id))} 金`,false,
-      `data-id="${id}" title="${q===3?'调试三次突破至超凡':'每次增加 0.25 潜能，调试三次升品'}"`);
   }
   return `<section class="gearDetail spread"><div><b style="color:${colors[q]||'#e0d4c7'}">${product}</b>
     <p>${sub}</p></div>${action}</section>`;
@@ -248,29 +260,29 @@ function countGroup(g){return groups[g].filter(it=>tier(it.id)>=0).length;}
 const qualityOrder=tiers.map((_,q)=>q).reverse();
 const setTiers=qualityOrder.filter(q=>q!==0);
 const rateLabel=(q,mode,levels)=>Number((rateFor(q,mode,levels)*100).toFixed(4))+'%';
-const dropTotal=(list,q)=>list.reduce((sum,it)=>sum+dropCount(it.id,q),0);
-// 同一部位在同品质中只点亮一次。保留已折金、已升品的历史，但不把调试或锻造当作掉落。
-function dropProgress(list,q){
+const qualityTotal=(list,q)=>list.reduce((sum,it)=>sum+acquiredCount(it.id,q),0);
+// 同一品质的同一件装备只点亮一次，折金和锻造均保留获取记录。
+function qualityProgress(list,q){
   const eligible=list.filter(it=>canDropQuality(it,q));
   if(!eligible.length) return '—';
-  const seen=eligible.filter(it=>dropCount(it.id,q)>0).length;
+  const seen=eligible.filter(it=>acquiredCount(it.id,q)>0).length;
   return seen+'/'+eligible.length;
 }
 function groupProgress(g){
   const list=groups[g];
-  if(g===commonGroup) return `<span class="rareProgress">稀有　${progressTab?countGroup(g)+'/'+list.length:dropProgress(list,0)}</span>`;
+  if(g===commonGroup) return `<span class="rareProgress">稀有　${progressTab?countGroup(g)+'/'+list.length:qualityProgress(list,0)}</span>`;
   return `<span class="qualityGrid">${setTiers.map(q=>{
-    const total=list.filter(it=>canDropQuality(it,q) || (g===weaponGroup && q===4)).length;
-    const progress=progressTab?list.filter(it=>tier(it.id)===q).length+'/'+total:dropProgress(list,q);
-    return `<span data-q="${q}" style="color:${colors[q]}" aria-label="${tiers[q]}${progressTab?'持有':'掉落'} ${progress}">${progress}</span>`;
+    const total=list.filter(it=>canDropQuality(it,q)).length;
+    const progress=progressTab?list.filter(it=>tier(it.id)===q).length+'/'+total:qualityProgress(list,q);
+    return `<span data-q="${q}" style="color:${colors[q]}" aria-label="${tiers[q]}${progressTab?'持有':'获取'} ${progress}">${progress}</span>`;
   }).join('')}</span>`;
 }
 const countFrom=()=>profile.dropStart?'从第 '+number(profile.dropStart+1)+' 轮起':'';
 function dropSummary(){
-  const counts=qualityOrder.map(q=>dropTotal(library,q));
+  const counts=qualityOrder.map(q=>qualityTotal(library,q));
   const levels=game.active?game.rateLevels:profile.rateLevels;
-  return `<div class="dropSummary"><div>深渊掉落 <b>${number(counts.reduce((a,b)=>a+b))}</b> 件
-    <small>${routes[game.mode][0]} · 实际掉率${profile.dropStart?' · '+countFrom():''}</small></div>
+  return `<div class="dropSummary"><div>累计获取 <b>${number(counts.reduce((a,b)=>a+b))}</b> 件
+    <small>含武器锻造 · ${routes[game.mode][0]}掉率</small></div>
     ${qualityOrder.map((q,i)=>`<span style="--q:${colors[q]}">${tiers[q]} <b>${number(counts[i])}</b><small>每轮 ${rateLabel(q,game.mode,levels)}</small></span>`).join('')}</div>`;
 }
 function codexPage(){
@@ -289,13 +301,13 @@ function codexPage(){
   const about=sets[g][1]+(g<suitCount?'　·　缺件刷到后自动穿戴':'');
   return `${dropSummary()}<div class="body columns">
     <div class="groups"><h3>已收集 ${count} / ${library.length}</h3>
-      <div class="progressTabs">${['历史掉落','当前持有'].map((name,i)=>`<button data-act="progressTab" data-i="${i}" aria-pressed="${i===progressTab}">${name}</button>`).join('')}</div>
+      <div class="progressTabs">${['累计获取','当前持有'].map((name,i)=>`<button data-act="progressTab" data-i="${i}" aria-pressed="${i===progressTab}">${name}</button>`).join('')}</div>
       <div class="qualityGrid legend" aria-label="各品质进度">${setTiers.map(q=>`<b style="color:${colors[q]}">${tiers[q]}</b>`).join('')}</div>
       <div class="setlist">${list}</div></div>
     <div class="catalog">
       <div class="spread catalogTitle"><div><h3>${sets[g][0]}　<small>Lv.80</small></h3>
         <p>${about}</p></div>
-        ${button('history','<i class="gridIcon"></i>掉落详情')}</div>
+        ${button('history','<i class="gridIcon"></i>'+(g===weaponGroup?'获取详情':'掉落详情'))}</div>
       <div class="cards">${cards}</div>
       ${g===weaponGroup?weaponForge(selectedId):''}
       ${itemDetail(items[selectedId])}
@@ -353,18 +365,18 @@ function showPotential(){
       <strong>攻击 +${Math.round(s.bonus*100)}%</strong></div>
     <div class="milestones"><div>潜能<i></i>攻击</div>${milestones}</div>
     <p>同套装备每件计入潜能。神器 2 点，史诗 3 点，传世 4 点，超凡 5 点。班图族和武器不计点。</p>
-    <p>前两次调试各加 0.25 点，第三次升品。潜能超过 30 点后，每满 5 点再加 10% 攻击。</p>
+    <p>潜能达到 30 点后，每增加 5 点，攻击再提高 10%。</p>
     <div class="spread"><div><b>超凡加成</b><p>已穿戴超凡套装部件 ${profile.gear.slice(1).filter(id=>tier(id)===4).length} 件，超凡武器 ${weapon} 件</p></div>
       <strong class="breakthrough">最终伤害 +${s.finalDamage}%</strong></div>
-    <p>每件超凡增加 ${damagePerTranscendent}% 最终伤害，武器同样生效。11 个套装部位都能直接掉落超凡，也能调试升品。</p>
+    <p>每件超凡增加 ${damagePerTranscendent}% 最终伤害。套装的 11 个部位都能掉落超凡，超凡武器可锻造或在日蚀王座获得。</p>
     </article>`;
   openSheet();
 }
 function dropCell(it,q){
   const {id,slot}=it;
   if(!canDropQuality(it,q)) return '<i class="unavailable" aria-label="无此品质"></i>';
-  const n=dropCount(id,q),held=tier(id)===q,worn=held && profile.gear[slot]===id;
-  const label=`${it.name} · ${tiers[q]}，掉落 ${number(n)} 件${worn?'，穿戴中':''}`;
+  const n=acquiredCount(id,q),held=tier(id)===q,worn=held && profile.gear[slot]===id;
+  const label=`${it.name} · ${tiers[q]}，${sourceLabel(id,q)}${worn?'，穿戴中':''}`;
   return `<button class="dropCell ${n||held?'lit':''}" data-act="pickDrop" data-id="${id}" data-q="${q}"
     aria-label="${label}" aria-pressed="false">${tile(it.icon)}
     ${worn?'<span>穿戴中</span>':''}
@@ -372,16 +384,17 @@ function dropCell(it,q){
 }
 function showHistory(id,quality){
   const g=selectedSet,list=groups[g];
+  const heading=g===weaponGroup?'获取详情':'掉落详情';
   const heads=list.map(it=>`<span>${g===weaponGroup?it.name:slots[it.slot]}</span>`).join('');
   const available=qualityOrder.filter(q=>list.some(it=>canDropQuality(it,q)));
   const rows=available.map(q=>`<div class="dropRow" style="--q:${colors[q]}" data-q="${q}">
-    <div class="qualityName">${tiers[q]}<small>${dropProgress(list,q)} 种</small><small>${number(dropTotal(list,q))} 件</small></div>
+    <div class="qualityName">${tiers[q]}<small>${qualityProgress(list,q)} 种</small><small>${number(qualityTotal(list,q))} 件</small></div>
     ${list.map(it=>dropCell(it,q)).join('')}</div>`).join('');
   const title=sets[g][0]+(g<suitCount?' 套装':'');
-  const sum=qualityOrder.reduce((n,q)=>n+dropTotal(list,q),0);
+  const sum=qualityOrder.reduce((n,q)=>n+qualityTotal(list,q),0);
   const layout=g===weaponGroup?'compact':g===commonGroup?'commonDrops':'';
-  historyLayer.innerHTML=`<article class="dropSheet ${layout}" role="dialog" aria-modal="true" aria-label="${title}掉落详情" style="--cols:${list.length}">
-    <header><strong>掉落详情</strong><button data-act="backToCodex" class="close" aria-label="返回图鉴">×</button></header>
+  historyLayer.innerHTML=`<article class="dropSheet ${layout}" role="dialog" aria-modal="true" aria-label="${title}${heading}" style="--cols:${list.length}">
+    <header><strong>${heading}</strong><button data-act="backToCodex" class="close" aria-label="返回图鉴">×</button></header>
     <div class="dropNav">
       <button data-act="stepSet" data-i="-1" aria-label="上一组"></button>
       <b>${title}</b><span>共 ${number(sum)} 件</span>
@@ -389,21 +402,24 @@ function showHistory(id,quality){
     </div>
     <div class="dropHead"><span>品质</span>${heads}</div>
     ${rows}
-    <footer><div><div class="dropInfo"></div><small>${profile.dropStart?countFrom()+'　·　':''}同品质重复只加件数，调试和锻造不计入掉落。</small></div>
+    <footer><div><div class="dropInfo"></div><small>${profile.dropStart?countFrom()+'　·　':''}${g===weaponGroup?'掉落和锻造都计入图鉴，':''}同品质重复只加件数。</small></div>
       <div class="dropAction"></div></footer>
     </article>`;
   openSheet();
   $('.dropInfo').textContent=g===commonGroup?'每轮必掉一件班图族装备，默认拥有的装备不计入掉落。':
-    g===weaponGroup?'武器可在图鉴中切换，超凡武器仅可锻造获得。':setSummary(g);
+    g===weaponGroup?'超凡武器可锻造，或在日蚀王座掉落（合计约 '+throneWeaponPercent+'）。':setSummary(g);
   $('.dropAction').innerHTML=g===weaponGroup?button('routes','选择深渊',true):setButton(g);
   if(items[id]) pickDrop(id,quality);
+}
+function sourceLabel(id,q){
+  return '掉落 '+number(dropCount(id,q))+' 件'+(items[id].set===weaponGroup?' · 锻造 '+forgeCount(id,q)+' 件':'');
 }
 function pickDrop(id,q){
   const it=items[id],owned=tier(id);
   $('.dropCell[aria-pressed=true]')?.setAttribute('aria-pressed','false');
   $(`.dropCell[data-id="${id}"][data-q="${q}"]`).setAttribute('aria-pressed','true');
   const state=owned<0?'未收集':(profile.gear[it.slot]===id?'穿戴中':'已持有')+' · '+tiers[owned];
-  $('.dropInfo').innerHTML=`<b style="color:${colors[q]}">${tiers[q]}　${it.name}</b>　掉落 ${number(dropCount(id,q))} 件　<small>${state}</small>`;
+  $('.dropInfo').innerHTML=`<b style="color:${colors[q]}">${tiers[q]}　${it.name}</b>　${sourceLabel(id,q)}　<small>${state}</small>`;
 }
 function rateRow(q){
   const level=profile.rateLevels[q],maxed=level>=maxRateLevel,cost=rateCost(q);
@@ -446,7 +462,7 @@ function routesPage(){
   const m=plannedMode,cost=routes[m][3],shortfall=cost-profile.shards;
   const menu=routes.map(([name,type,target,cost],i)=>{
     const boss=bossProfiles[i];
-    const reward=['通关获得 1 枚魔晶','专属材料 · 星锻石 2～4 个','传世、超凡各有两次机会','通关必掉 1 件超凡'][i];
+    const reward=['通关获得 1 枚魔晶','星锻石 '+stoneRangeText(1)+' 个','传世、超凡各有两次机会','必掉超凡 · 星锻石 '+stoneRangeText(3)+' 个'][i];
     const info=boss?`每 ${boss.heavyEvery} 次攻击触发一次重击`:'积攒魔晶，挑战领主';
     const fight=boss?`生命 ${number(boss.hp)} · 攻击 ${number(boss.damage)}`:'清剿魔物，击破深渊魔晶';
     return `<button class="route ${m===i?'selected':''}" data-act="mode" data-i="${i}">
@@ -456,15 +472,15 @@ function routesPage(){
       <b>${cost?'消耗 '+cost+' 魔晶':'免费挑战'}</b></button>`;
   }).join('');
   const rates=qualityOrder.map(q=>`<b style="color:${colors[q]}">${tiers[q]} ${rateLabel(q,m)}</b>`).join('');
-  const note=shortfall>0?`还差 ${shortfall} 枚魔晶，可用金币购买或通关月蚀圣庭获取。`:'全部 11 个套装部位均可掉落超凡，超凡武器需锻造。';
-  const guide=['稀有必掉一件班图族装备。所有深渊共享装备池，每轮最多掉落 5 件。',
+  const note=shortfall>0?`还差 ${shortfall} 枚魔晶，可用金币补足。`:'超凡武器可用星锻石锻造。';
+  const guide=['每轮最多掉落 5 件，必含一件班图族稀有装备。同一件套装装备再次掉落时，自动保留最高品质。',
     `持有星锻石 ${number(profile.stones)} 个。前往「装备图鉴 · ${sets[weaponGroup][0]}」锻造，传世升超凡需 ${forgeCosts[3]} 个。`,
     '建议穿戴史诗套装。传世、超凡各独立判定两次，每档最多掉一件。下方已计入两次机会。',
     `当前潜能 ${game.stat.n} 点，${throneThreshold} 点可破盾。每差 1 点，永夜邪龙减伤 6%，最多 40%。${game.stat.throneGuard?'当前减伤 '+game.stat.throneGuard+'%。':'已破除护盾。'}`][m];
   return `<div class="body"><div class="routesList">${menu}</div>
     <div class="target"><p>${guide}</p></div>
     <div class="rateBand">每轮实际掉率${rates}</div>
-    <p class="muted">${game.active?'切换将重开本轮，未通关不扣魔晶。':'魔晶仅在通关时扣除。'}　${note}</p>
+    <p class="muted">${game.active?'切换将重开本轮，未通关不扣魔晶。':'魔晶仅在通关时扣除。'}　${m===3?'必掉 1 件超凡，其中武器约占 '+throneWeaponPercent+'。　':''}${note}</p>
     <footer>${button('close','返回')}${shortfall>0?button('shop','补足 '+shortfall+' 枚魔晶',profile.gold>=shortfall*shardPrice):''}
       ${button('enter',shortfall>0?'魔晶不足 · 先刷圣庭':'进入深渊',shortfall<=0 || profile.gold<shortfall*shardPrice)}</footer></div>`;
 }
@@ -549,12 +565,13 @@ function dispatchAction(act,btn){
   }
   if(act==='repeat'){
     if(auto && profile.repeat){auto=false;profile.repeat=false;}
-    else{auto=true;profile.repeat=true;game.repeatTime=4;}
+    else{auto=true;profile.repeat=true;game.repeatTime=repeatDelay;}
     save();updateRepeat();return;
   }
   if(act==='setting'){
     const key=btn.dataset.key;
     profile[key]=!profile[key];
+    if(key==='repeat' && profile.repeat) game.repeatTime=repeatDelay;
     sfx.set(profile.sound,profile.music);
     save();updateRepeat();
   }
@@ -582,20 +599,6 @@ function dispatchAction(act,btn){
       else showHistory();
     }
     return;
-  }
-  if(act==='tune' && canTune(items[id])){
-    const cost=tunePrice(id);
-    if(profile.gold<cost) return notice('金币不足，通关可获得金币');
-    profile.gold-=cost;
-    const next=tuneLevel(id)+1;
-    if(next===3){
-      delete profile.tuning[id];
-      profile.book[id]++;
-    }else profile.tuning[id]=next;
-    updateGearStats();
-    sfx.play('upgrade');
-    if(next===3) return notice('升品成功 · '+tiers[tier(id)]);
-    return notice('调试成功 · 潜能 +0.25　再调试 '+(3-next)+' 次升品');
   }
   if(act==='set') selectGroup(i);
   if(act==='progressTab'){

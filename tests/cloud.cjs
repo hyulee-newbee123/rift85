@@ -74,7 +74,8 @@ async function run(){
     await file.close();
     console.log('通过：file 离线模式、游客自动保存、刷新与导出');
     // 旧档缺少角色栏和锻造字段。两端进度相同时应直接登录。
-    const legacy={...data};
+    const legacy={...data,tuning:{0:2}};
+    delete legacy.forged;
     delete legacy.stones;
     delete legacy.weaponId;
     delete legacy.slotId;
@@ -90,6 +91,7 @@ async function run(){
     await login(old,'legacy@example.com');
     assert.equal(await old.evaluate(()=>!!cloud.account.conflict),false);
     await synced(old,1);
+    assert.deepEqual(await old.evaluate(()=>[profile.forged,Object.hasOwn(profile,'tuning'),pointsFor(0)]),[{},false,3]);
     assert.equal(await old.evaluate(()=>validProfile({...profile,weaponId:173})),true);
     assert.equal(await old.evaluate(()=>validProfile({...profile,dropCounts:{168:[2,1,0,0,0]}})),true);
     assert.equal(await old.evaluate(()=>[-1,1.5,'1',null,Number.MAX_SAFE_INTEGER+1].some(stones=>validProfile({...profile,stones}))),false);
@@ -108,6 +110,31 @@ async function run(){
     }),false);
     await old.close();
     console.log('通过：旧档导入与登录、历史掉落兼容、材料和武器校验');
+    const prior=await page();
+    const multi=await prior.evaluate(()=>{
+      const p=newProfile(),h=newHero('mage','月漪二号');
+      p.reserves.s2=h;
+      for(const hero of [p,h]){
+        delete hero.forged;
+        hero.book[0]=3;
+        hero.tuning={0:2};
+        hero.book[168]=hero===p?4:2;
+        hero.gear[0]=168;
+        hero.dropCounts[168]=hero===p?[0,0,0,1,0]:[0,1,0,0,0];
+      }
+      p.runs=2;
+      return p;
+    });
+    await prior.setInputFiles('#saveFile',{name:'v170.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(multi))});
+    await prior.waitForFunction(()=>profile.runs===2);
+    await prior.route('**/rest/v1/rpc/rift85_read',route=>route.fulfill({json:{revision:1,profile:multi,updated_at:null}}));
+    await login(prior,'migrated@example.com');
+    await synced(prior,1);
+    assert.deepEqual(await prior.evaluate(()=>[!!cloud.account.conflict,profile.forged,profile.reserves.s2.forged,
+      Object.hasOwn(profile.reserves.s2,'tuning'),switchHero('s2'),pointsFor(0),acquiredCount(168,2),acquiredCount(168,4),validProfile(profile)]),
+      [false,{168:[4]},{168:[2]},false,true,4,1,0,true]);
+    await prior.close();
+    console.log('通过：旧版多角色存档补记锻造，登录没有误报冲突，切换后各自独立');
     const a=await page();
     await shot(a,'login');
     const upload=buffer=>a.setInputFiles('#saveFile',{name:'save.json',mimeType:'application/json',buffer});
@@ -206,6 +233,8 @@ async function run(){
       for(const {id} of groups[0]){
         collect({event:'',mode:0,maxCombo:5,talents:profile.talents,drops:[{id,q:4},{id:174,q:0}]});
       }
+      profile.shards+=routes[3][3];
+      collect({event:'',mode:3,maxCombo:5,talents:profile.talents,drops:[{id:169,q:4},{id:174,q:0}]});
       profile.book[168]=3;
       profile.dropCounts[168]=[0,0,0,1,0];
       profile.stones=31;
@@ -221,11 +250,16 @@ async function run(){
     assert.deepEqual(await b.evaluate(()=>groups[0].map(it=>[
       it.slot,canDropQuality(it,4),profile.gear[it.slot]===it.id,tier(it.id),dropCount(it.id,4)
     ])),Array.from({length:11},(_,i)=>[i+1,true,true,4,1]));
-    assert.equal(await b.evaluate(()=>groups[weaponGroup].some(it=>canDropQuality(it,4))),false);
+    assert.equal(await b.evaluate(()=>groups[weaponGroup].every(it=>canDropQuality(it,4))),true);
+    assert.deepEqual(await b.evaluate(()=>[tier(169),dropCount(169,4)]),[4,1]);
     assert.deepEqual(await b.evaluate(()=>[profile.stones,profile.weaponId,profile.gear[0],tier(168),profile.dropCounts[168]]),
       [7,168,168,4,[0,0,0,1,0]]);
-    assert.equal(await b.evaluate(()=>validProfile({...profile,dropCounts:{168:[0,0,0,1,1]}})),false);
-    console.log('通过：跨设备同步 11 个超凡套装部位与掉落次数，锻造超凡武器不计入掉落');
+    assert.equal(await b.evaluate(()=>validProfile({...profile,dropCounts:{168:[0,0,0,1,1]}})),true);
+    assert.deepEqual(await b.evaluate(()=>[forgeCount(168,4),forgeCount(169,4),acquiredCount(168,4),acquiredCount(169,4),
+      qualityProgress(groups[weaponGroup],4),qualityTotal(groups[weaponGroup],4)]),[1,0,1,1,'2/5',2]);
+    assert.equal(await b.evaluate(()=>[null,[],{0:[4]},{168:[1]},{168:[4,4]},{168:[5]},{168:[3,2]},{170:[2]}]
+      .some(forged=>validProfile({...profile,forged}))),false);
+    console.log('通过：跨设备同步 11 个超凡套装部位与次数，王座直掉和锻造分别计数、共同点亮图鉴');
     // 同一编号在两位角色上可拥有不同品质。切换只交换角色进度，货币和设置仍然共享。
     const blade=await b.evaluate(()=>Object.fromEntries(heroKeys.map(k=>[k,profile[k]])));
     await enterHero(b,'s2','gunner','流星一号');
@@ -250,6 +284,7 @@ async function run(){
     assert.deepEqual(await a.evaluate(()=>[profile.slotId,profile.heroId,profile.heroName,profile.stones,tier(168),profile.talents[0],profile.rateLevels[1]]),
       ['s2','gunner','流星一号',1,2,2,3]);
     assert.deepEqual(await a.evaluate(()=>profile.reserves.s1),blade);
+    assert.deepEqual(await a.evaluate(()=>[forgeCount(168,2),forgeCount(168,4),profile.reserves.s1.forged]),[1,0,{168:[4]}]);
     const gunner=await a.evaluate(()=>Object.fromEntries(heroKeys.map(k=>[k,profile[k]])));
     const shared=p=>p.evaluate(()=>[profile.gold,profile.shards,profile.stones,profile.music]);
     const wallet=await shared(b);
