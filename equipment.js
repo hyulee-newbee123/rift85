@@ -69,7 +69,7 @@ const throneWeaponPercent=Number((groups[weaponGroup].length*100/throneWeight).t
 function throneDrop(ticket){
   return ticket<gearWeight?throneGear[Math.floor(ticket/pieceWeight)]:groups[weaponGroup][ticket-gearWeight];
 }
-const forgeCosts=[0,6,12,24,0];
+const forgeCosts=[0,6,12,1000,0];
 const potentialTiers=[[6,6],[15,16],[30,30]];
 const throneThreshold=44,damagePerTranscendent=5;
 // 30 点以后按完整的 5 点一档累加，破盾门槛与潜能加成独立。
@@ -92,9 +92,11 @@ const newHero=(heroId='blade',heroName=heroes[heroId].name)=>({heroId,heroName,r
   dropCounts:{},dropStart:0,
   recent:[],talents:[0,0,0],rateLevels:tiers.map(()=>0),
   mode:0,record:0});
-const heroKeys=Object.keys(newHero());
+// 旧档专有的品质记录按需保存，普通角色不写多余的字段。
+const heroKeys=[...Object.keys(newHero()),'legacyGrades'];
+const currentHero=()=>Object.fromEntries(heroKeys.filter(k=>profile[k]!==undefined).map(k=>[k,profile[k]]));
 const newProfile=()=>({gold:12800,shards:0,stones:0,sound:true,music:false,shake:true,repeat:false,
-  slotId:slotIds[0],reserves:{},...newHero()});
+  slotId:slotIds[0],reserves:{},legacyGrades:undefined,...newHero()});
 const profile=newProfile();
 function updateHeroItems(){
   const hero=heroes[profile.heroId],gunner=profile.heroId==='gunner';
@@ -117,7 +119,7 @@ function createHero(id,name,slot=slotIds.find(key=>!roleAt(key))){
 function switchHero(slot){
   if(!slotIds.includes(slot) || slot===profile.slotId || !profile.reserves[slot]) return false;
   const next=profile.reserves[slot];
-  profile.reserves[profile.slotId]=Object.fromEntries(heroKeys.map(k=>[k,profile[k]]));
+  profile.reserves[profile.slotId]=currentHero();
   delete profile.reserves[slot];
   profile.slotId=slot;
   for(const k of heroKeys) profile[k]=next[k];
@@ -220,12 +222,24 @@ function save(){
   catch{ writable=false; }
 }
 function tier(id){return profile.book[id]??-1;}
-function dropCount(id,q){return profile.dropCounts[id]?.[q]??0;}
-function forgeCount(id,q){return profile.forged[id]?.includes(q)?1:0;}
-function acquiredCount(id,q){return dropCount(id,q)+forgeCount(id,q);}
+function dropCount(id,q,hero=profile){return hero.dropCounts?.[id]?.[q]??0;}
+function forgeCount(id,q,hero=profile){return hero.forged?.[id]?.includes(q)?1:0;}
+function acquiredCount(id,q,hero=profile){return dropCount(id,q,hero)+forgeCount(id,q,hero);}
 function canDropQuality(it,q){
   if(it.set===commonGroup) return q===0;
   return q>=1 && q<tiers.length;
+}
+// 一格对应一个装备编号和一个实际存在的品质。默认装备和旧档持有物点亮图鉴，不增加掉落件数。
+const collectionGroups=groups.map(list=>list.flatMap(it=>tiers.flatMap((_,q)=>
+  canDropQuality(it,q)?[{id:it.id,q}]:[])));
+const collectionEntries=collectionGroups.flat();
+function isCollected(id,q,hero=profile){
+  // 逐级锻造可以证明曾经持有上一档，但无法证明是掉落还是锻造得到的。
+  return hero.book[id]===q || commonBook[id]===q || hero.legacyGrades?.[id]===q ||
+    acquiredCount(id,q,hero)>0 || forgeCount(id,q+1,hero)>0;
+}
+function collectedCount(entries=collectionEntries,hero=profile){
+  return entries.reduce((n,{id,q})=>n+Number(isCollected(id,q,hero)),0);
 }
 function pointsFor(id){
   if(!(items[id]?.set<suitCount) || tier(id)<1) return 0;
@@ -355,6 +369,10 @@ function collect(b){
     const counts=profile.dropCounts[drop.id]??=tiers.map(()=>0);
     counts[drop.q]++;
     const prev=tier(drop.id);
+    // 有些旧档只保存了最高品质，直接掉落更高品质时保留原格，不虚增获取次数。
+    if(prev>0 && drop.q>prev && !acquiredCount(drop.id,prev)){
+      (profile.legacyGrades??={})[drop.id]=prev;
+    }
     drop.label=prev<0?'新获得':prev<drop.q?'升品':'已折金';
     if(prev>=0) b.gold+=Math.round(power(drop.id,Math.min(drop.q,prev))*2*(1+.03*b.talents[0]));
     profile.book[drop.id]=Math.max(prev,drop.q);

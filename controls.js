@@ -30,7 +30,9 @@ function updateHud(){
     const hero=heroes[profile.heroId];
     $('.identity strong').textContent=profile.heroName;
     $('.identity i').textContent=hero.job;
-    $('#portrait i').style.cssText=tileStyle(hero.portrait);
+    const portrait=$('#portrait i');
+    portrait.classList.toggle('vanguard',profile.heroId==='blade');
+    portrait.style.cssText=profile.heroId==='blade'?'':tileStyle(hero.portrait);
     buttons.forEach((btn,i)=>{
       btn.querySelector('i').style.cssText=tileStyle(skillIcon(i));
       btn.title=skillName(i);

@@ -12,6 +12,8 @@ function validProfile(p){
     array(h.talents,talents.length,v=>uint(v,5)) &&
     array(h.rateLevels,tiers.length,v=>uint(v,maxRateLevel)) && h.rateLevels[0]===0 &&
     itemMap(h.book,(it,q)=>uint(q,tiers.length-1) && canDropQuality(it,q)) &&
+    (h.legacyGrades===undefined || itemMap(h.legacyGrades,(it,q)=>
+      uint(q) && canDropQuality(it,q) && q<h.book[it.id])) &&
     (h.weaponId==null || (uint(h.weaponId) && items[h.weaponId]?.slot===0 && h.book[h.weaponId]!=null)) &&
     groups[commonGroup].every(it=>h.book[it.id]===0) &&
     array(h.gear,slots.length,(id,slot)=>uint(id) && items[id]?.slot===slot && h.book[id]!=null) &&
@@ -38,7 +40,7 @@ function validProfile(p){
   for(const [slot,h] of Object.entries(p.reserves)){
     if(!slotIds.includes(slot) || slot===p.slotId || !object(h) ||
        !Object.keys(h).every(k=>k==='tuning' || heroKeys.includes(k)) ||
-       !heroKeys.every(k=>k==='forged' || (Object.hasOwn(h,k) && h[k]!==undefined)) ||
+       !heroKeys.every(k=>k==='forged' || k==='legacyGrades' || (Object.hasOwn(h,k) && h[k]!==undefined)) ||
        !validHero(h) || names.has(h.heroName)) return false;
     names.add(h.heroName);
   }

@@ -61,7 +61,7 @@ function loadArt(name,onProgress=()=>{}){
         for(let i=0;i<frames[name];i++) c.drawImage(img,0,0);
         art[name]=sheet;
       }else art[name]=img;
-      if(['icons','gear','arsenal','grimoire','eclipse','lobby'].includes(name)||name.startsWith('suits')){
+      if(['icons','gear','arsenal','grimoire','eclipse','lobby','vanguard'].includes(name)||name.startsWith('suits')){
         document.documentElement.style.setProperty('--'+name,'url("'+img.src+'")');
       }
       return art[name];
@@ -85,7 +85,10 @@ function loadScene(mode){
 function loadHero(id){
   // 站姿和回旋斩可以在基础骨架就绪后补入，弱网下不阻塞进入游戏。
   loadArt('stance').catch(()=>{});
-  if(id==='blade') return Promise.allSettled(['vanguard','hero','whirl'].map(name=>loadArt(name)));
+  if(id==='blade'){
+    for(const name of ['hero','whirl']) loadArt(name).catch(()=>{});
+    return loadArt(actorAtlas[id]);
+  }
   return Promise.all([actorAtlas[id],id==='mage'?'grimoire':'arsenal'].map(name=>loadArt(name)));
 }
 function preloadExtras(){
@@ -107,7 +110,7 @@ async function prepareArt(){
   const mode=playableMode(profile.mode),scene=scenes[mode];
   const required=['runner','foes','strike','icons','gear',scene];
   loadArt('stance').catch(()=>{});
-  if(profile.heroId==='blade') loadArt('vanguard').catch(()=>{});
+  if(profile.heroId==='blade') required.push('vanguard');
   if(profile.heroId==='gunner') required.push('marksman','arsenal');
   if(profile.heroId==='mage') required.push('sorceress','grimoire');
   loadArt('eclipse').catch(()=>{});

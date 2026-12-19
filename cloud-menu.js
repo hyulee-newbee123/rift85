@@ -1,10 +1,10 @@
 'use strict';
 let authPending=false;
 function saveSummary(label,data){
-  const count=Object.keys(data.book).length;
+  const count=collectedCount(collectionEntries,data);
   const hero=heroes[data.heroId??'blade'];
   return `<div class="saveSummary"><h3>${label} · ${data.heroName??hero.name}（${1+Object.keys(data.reserves??{}).length} 角色）</h3><strong>${number(data.runs)} 轮通关</strong>
-    <div>金币 ${number(data.gold)}　·　魔晶 ${number(data.shards)}　·　图鉴 ${count} / ${library.length}</div>
+    <div>金币 ${number(data.gold)}　·　魔晶 ${number(data.shards)}　·　图鉴 ${count} / ${collectionEntries.length}</div>
     <div>星锻石 ${number(data.stones??0)}　·　武器 ${data.weaponId==null?'自动穿戴':hero.weapons[data.weaponId-168]??items[data.weaponId].name}</div></div>`;
 }
 function cloudPage(){

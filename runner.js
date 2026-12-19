@@ -1,19 +1,20 @@
 'use strict';
 // 每块部件的图集坐标、枢轴和绘制比例。关节都用角色朝右时的局部坐标。
-const actorAtlas={blade:'runner',gunner:'marksman',mage:'sorceress'};
+const actorAtlas={blade:'vanguard',gunner:'marksman',mage:'sorceress'};
 const actorParts={
   blade:{
-    body:[250,8,367,423,344,393,.232],
-    upper:[1282,52,193,143,1422,110,.234],
-    lower:[1130,107,180,166,1292,151,.229],
-    sword:[670,158,540,276,1150,225,.271],
-    fist:[1080,434,307,198,1131,522,.244],
-    thigh:[742,716,301,266,822,784,.269],
-    shin:[1207,670,147,269,1299,732,.269],
-    foot:[1207,906,200,94,1261,920,.248],
-    scarf:[36,435,788,328,788,523,.20],
-    coat:[77,721,532,286,557,745,.201],
-    pauldron:[261,117,188,145,344,393,.232]
+    body:[90,344,840,1016,585,1282,.074],
+    head:[284,8,578,475,560,385,.074],
+    pauldron:[98,480,425,440,585,1282,.074],
+    upper:[1282,52,193,143,1422,110,.234,'runner'],
+    lower:[1130,107,180,166,1292,151,.229,'runner'],
+    sword:[670,158,540,276,1150,225,.271,'runner'],
+    fist:[1080,434,307,198,1131,522,.244,'runner'],
+    thigh:[742,716,301,266,822,784,.269,'runner'],
+    shin:[1207,670,147,269,1299,732,.269,'runner'],
+    foot:[1207,906,200,94,1261,920,.248,'runner'],
+    scarf:[36,435,788,328,788,523,.20,'runner'],
+    coat:[77,721,532,286,557,745,.201,'runner']
   },
   gunner:{
     body:[97,3,290,440,271,407,.228],
@@ -41,7 +42,9 @@ const limbCache=new Map();
 const silhouettes={
   bladescarf:[[36,435],[824,435],[824,712],[328,712],[328,763],[36,763]],
   bladecoat:[[77,780],[307,780],[307,721],[609,721],[609,1007],[77,1007]],
-  bladepauldron:[[261,117],[414,117],[449,168],[446,207],[396,248],[319,238],[261,236]],
+  bladebody:[[90,448],[416,448],[483,443],[518,374],[558,353],[621,397],[667,439],[676,480],[929,480],[929,1360],[90,1360]],
+  bladehead:[[284,8],[862,8],[862,482],[687,482],[621,452],[555,416],[511,431],[493,458],[417,444],[284,443]],
+  bladepauldron:[[98,480],[359,493],[431,536],[507,626],[512,731],[447,798],[386,821],[281,865],[154,863],[98,852]],
   gunnerscarf:[[33,449],[719,449],[719,600],[600,600],[600,687],[33,687]],
   gunnercoat:[[744,295],[1403,295],[1403,785],[829,785],[829,660],[744,660]],
   magegrip:[[1108,284],[1445,284],[1445,552],[1140,552],[1140,444],[1108,444]],
@@ -50,8 +53,8 @@ const silhouettes={
   magetrain:[[531,457],[1145,457],[1145,866],[611,866],[531,756]]
 };
 function drawPart(c,job,part,x,y,angle,far=false){
-  const [sx,sy,w,h,ax,ay,s]=actorParts[job][part];
-  const sheet=art[actorAtlas[job]];
+  const [sx,sy,w,h,ax,ay,s,atlas=actorAtlas[job]]=actorParts[job][part];
+  const sheet=art[atlas];
   c.save();c.translate(x,y);c.rotate(angle);
   const mask=silhouettes[job+part];
   if(far || mask){
@@ -59,8 +62,12 @@ function drawPart(c,job,part,x,y,angle,far=false){
     const key=job+part+(far?'-far':'');
     if(!limbCache.has(key)){
       const layer=document.createElement('canvas');
-      layer.width=w;layer.height=h;
+      // 高分辨率半身图只在首次切分时缩小，减少旋转时的发丝闪烁和手机显存占用。
+      const density=atlas==='vanguard'?s*4:1;
+      layer.width=Math.ceil(w*density);layer.height=Math.ceil(h*density);
       const l=layer.getContext('2d');
+      l.imageSmoothingQuality='high';
+      l.scale(layer.width/w,layer.height/h);
       if(mask){
         l.beginPath();
         for(const [px,py] of mask) l.lineTo(px-sx,py-sy);
@@ -409,25 +416,20 @@ function bladeJoints(v){
 }
 function drawBlade(c,v){
   const {x,y,shoulder,elbow,grip,angle,reach,main}=bladeJoints(v);
-  const far=joint(x,y,v.lean,23-v.turn,-42),neck=joint(x,y,v.lean,19,-58);
-  const standing=v.upright>.72 && art.vanguard;
+  // 上身图以直立为零角。用同一副头颈和肩甲完成待机、跑动和挥剑，不随收招换脸。
+  const lean=v.lean+.51,far=joint(x,y,lean,13-v.turn,-41),neck=joint(x,y,lean,-12,-60);
+  const head=joint(x,y,lean,-25*.074,-897*.074);
+  const pitch=clamp(lean*.32,-.11,.18);
   drawPart(c,'blade','scarf',neck.x,neck.y,v.scarf);
   actorLeg(c,'blade',v,true);
-  if(standing) drawPart(c,'blade','fist',x+13,y-41,1.33,true);
-  else drawPart(c,'blade','fist',far.x,far.y,v.guard,true);
+  drawPart(c,'blade','fist',far.x,far.y,v.guard+.27*v.upright,true);
   actorLeg(c,'blade',v,false);
   drawPart(c,'blade','coat',x-8,y+2,v.coat);
-  if(standing){
-    // 待机专用平视半侧身，手臂从肩甲下方伸出。身体起伏时不抬高下巴。
-    drawPart(c,'blade','upper',shoulder.x-3,shoulder.y,v.upper-2.83);
-    const scale=.074;
-    c.drawImage(art.vanguard,x-585*scale,y-1282*scale,1133*scale,1388*scale);
-  }else{
-    drawPart(c,'blade','body',x,y,v.lean);
-    drawPart(c,'blade','upper',shoulder.x,shoulder.y,v.upper-2.83);
-    const armor=joint(x,y,v.lean,v.turn*.31);
-    drawPart(c,'blade','pauldron',armor.x,armor.y,v.lean);
-  }
+  drawPart(c,'blade','body',x,y,lean);
+  drawPart(c,'blade','head',head.x,head.y,pitch);
+  drawPart(c,'blade','upper',shoulder.x,shoulder.y,v.upper-2.83);
+  const armor=joint(x,y,v.lean,v.turn*.31);
+  drawPart(c,'blade','pauldron',armor.x,armor.y,lean);
   drawPart(c,'blade','lower',elbow.x,elbow.y,v.lower-2.69);
   c.save();c.translate(grip.x,grip.y);c.rotate(angle);c.scale(reach/140,1);
   drawPart(c,'blade','sword',0,0,-2.745);
@@ -506,8 +508,10 @@ function drawWhirl(t){
 function poseAt(job,p,now){
   const a=p.attack,t=a?.t||0,phase=p.stride*TAU,pace=p.pace||0;
   const gait=p.run && (!a || !a.k)?1:0;
+  // 开战后计时会减到负数，只有剩余时间大于 0 才处于受击状态。
+  const hurt=p.stun>0;
   const v={shift:0,lift:0,lean:0,gait,pace,cycle:p.cycle||90,stride:p.stride,knee:0,
-    upright:!gait && !p.stun && p.hp>0 && (!a || (job==='mage' && a.k!==4))?1:0,
+    upright:!gait && !hurt && p.hp>0 && (!a || (job==='mage' && a.k!==4))?1:0,
     breath:!a && !gait ? .85*Math.sin(now*3.9) : 0,
     direction:p.vx*p.face<-8?-1:1,front:34,rear:35,
     drop:gait?-12+5*pace+(1+2.95*pace)*Math.cos(phase*2-2.23):0};
@@ -515,7 +519,7 @@ function poseAt(job,p,now){
   else if(job==='mage') magePose(v,p,a,t,now);
   else bladePose(v,p,a,t,now);
   if(job!=='mage' && !gait && (!a || (job==='gunner' && a.k===0))) v.drop-=13.78;
-  if(p.stun>0 || p.hp===0){
+  if(hurt || p.hp===0){
     v.lean-=.29;v.drop+=13;v.shift-=7;
   }else if(a?.k===4){
     v.lean+=.31;v.drop=9;v.front=72;v.rear=61;v.shift=15;

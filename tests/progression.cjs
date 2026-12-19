@@ -13,6 +13,7 @@ const runtime={Math:math,document,window:{},localStorage:{getItem:()=>null,setIt
   showResult:()=>{resultShown=true;},updateRepeat:noop};
 const run=new Function(...Object.keys(runtime),source+`
   return {profile,groups,heroes,suitCount,weaponGroup,canDropQuality,activateSet,
+    collectionEntries,collectionGroups,collectedCount,isCollected,createHero,switchHero,
     newProfile,restoreProfile,forgeWeapon,dropCount,forgeCount,acquiredCount,pointsFor,power,
     potentialBonus,nextThreshold,buildStats,prepareRewards,bossProfiles,collect,throneWeight,tick,get current(){return game;},
     fight(id,g,weapon,width){
@@ -29,10 +30,45 @@ const run=new Function(...Object.keys(runtime),source+`
 `);
 const game=run(...Object.values(runtime));
 const {profile,groups,suitCount,weaponGroup,heroes}=game;
+// 同款不同品质独立点亮。默认装备、折金、持有和锻造的多条记录不会重复占格。
+const {collectionEntries,collectionGroups,collectedCount}=game;
+assert.equal(collectionEntries.length,648);
+assert.equal(new Set(collectionEntries.map(({id,q})=>id+'-'+q)).size,648);
+assert.deepEqual(collectionGroups.map(group=>group.length),[...Array(14).fill(44),20,12]);
+assert.equal(collectedCount(),12);
+const sample=game.newProfile();
+for(const {id,q} of collectionEntries){
+  if(q===1) sample.book[id]=1;
+}
+assert.equal(collectedCount(collectionEntries,sample),171);
+sample.dropCounts[0]=[0,5,0,0,1];
+sample.book[0]=4;
+assert.equal(collectedCount(collectionEntries,sample),172);
+assert.equal(collectedCount(collectionGroups[0],sample),12);
+for(const {id,q} of collectionEntries) (sample.dropCounts[id]??=[0,0,0,0,0])[q]=2;
+assert.equal(collectedCount(collectionEntries,sample),648);
+assert.equal(collectedCount(),12);
+console.log('全图鉴 648 格、全神器 171 格、默认稀有、折金及角色独立计数通过');
+// 旧档只有持有记录时，直接升品或逐级锻造都须留住原品质，不能补记来源不明的件数。
+Object.assign(profile.book,{0:1,168:3});
+profile.stones=1000;
+assert.equal(game.forgeWeapon(168),true);
+game.collect({mode:0,drops:[{id:0,q:4}],maxCombo:0,talents:profile.talents});
+assert.equal(game.switchHero(game.createHero('mage','测试法师')),true);
+assert.equal(collectedCount(),12);
+game.restoreProfile(JSON.parse(JSON.stringify(profile)));
+assert.equal(game.switchHero('s1'),true);
+assert.equal(collectedCount(),16);
+for(const [id,q] of [[0,1],[168,3]]){
+  assert.equal(game.isCollected(id,q),true);
+  assert.equal(game.acquiredCount(id,q),0);
+  assert.equal(game.isCollected(id,2),false);
+}
+game.restoreProfile(game.newProfile());
 // 锻造逐级点亮，重复掉落只增加该品质件数。旧档保留已得到的品质，去掉临时加成。
 const old=game.newProfile();
 delete old.forged;
-Object.assign(old,{tuning:{0:2},stones:41,activeSet:0});
+Object.assign(old,{tuning:{0:2},stones:1017,activeSet:0});
 Object.assign(old.book,{0:3,168:1,169:4,170:3,171:4,172:4});
 Object.assign(old.dropCounts,{168:[0,1,0,0,0],169:[0,1,0,0,0],170:[0,0,1,0,0],171:[0,1,0,1,0],172:[0,0,0,0,1]});
 game.restoreProfile(JSON.parse(JSON.stringify(old)));
@@ -41,17 +77,23 @@ assert.deepEqual([game.pointsFor(0),game.power(0),game.buildStats().n,profile.go
 assert.deepEqual(profile.forged,{169:[2,3,4],170:[3],171:[4]});
 assert.equal(game.forgeWeapon(0),false);
 assert.equal(game.forgeWeapon(168),true);
+assert.equal(profile.stones,1011);
 assert.equal(game.forgeWeapon(168),true);
+assert.equal(profile.stones,999);
 assert.equal(game.forgeWeapon(168),false);
-assert.deepEqual([profile.stones,profile.forged[168],game.acquiredCount(168,4)],[23,[2,3],0]);
+assert.deepEqual([profile.stones,profile.book[168],profile.forged[168],game.acquiredCount(168,4)],[999,3,[2,3],0]);
 profile.stones++;
 assert.equal(game.forgeWeapon(168),true);
+assert.equal(profile.stones,0);
+profile.stones=1000;
 assert.equal(game.forgeWeapon(168),false);
-assert.deepEqual([profile.stones,profile.forged[168]],[0,[2,3,4]]);
+assert.deepEqual([profile.stones,profile.book[168],profile.forged[168]],[1000,4,[2,3,4]]);
 for(const q of [2,3,4]) assert.deepEqual([game.dropCount(168,q),game.forgeCount(168,q),game.acquiredCount(168,q)],[0,1,1]);
 profile.shards=200;
+const beforeDuplicate=collectedCount();
 game.collect({mode:3,drops:[{id:168,q:4}],maxCombo:0,talents:profile.talents});
 game.restoreProfile(JSON.parse(JSON.stringify(profile)));
+assert.equal(collectedCount(),beforeDuplicate);
 assert.deepEqual([game.dropCount(168,4),game.forgeCount(168,4),game.acquiredCount(168,4)],[1,1,2]);
 game.restoreProfile({...old,runs:10,dropStart:5});
 assert.deepEqual(profile.forged,{169:[4],171:[4]});

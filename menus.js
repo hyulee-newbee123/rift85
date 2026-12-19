@@ -82,7 +82,7 @@ function startPage(){
       button('cloud',a?'账号与存档':'账号登录')}
     </div>
     <small>${a?cloud.message||'本机保存中':'游客进度保存在本机，登录后可同步云存档'}</small>
-    </div><div class="version">v1.7.3</div>`;
+    </div><div class="version">v1.7.4</div>`;
 }
 function heroesPage(){
   if(!roleAt(chosenSlot)) chosenSlot=profile.slotId;
@@ -92,7 +92,7 @@ function heroesPage(){
     const hero=heroes[role.heroId];
     return `<button class="roleSlot" data-act="pickSlot" data-slot="${slot}" data-hero="${role.heroId}" aria-pressed="${slot===chosenSlot}">
       <span>${hero.job}</span><strong>${role.heroName}</strong>
-      <canvas width="520" height="515"></canvas><small>图鉴 ${Object.keys(role.book).length}/${library.length}　·　${number(role.runs)} 轮</small></button>`;
+      <canvas width="520" height="515"></canvas><small>图鉴 ${collectedCount(collectionEntries,role)}/${collectionEntries.length}　·　${number(role.runs)} 轮</small></button>`;
   }).join('');
   return `<div class="lineup">${lineup}</div><footer>${button('close',inLobby?'返回首页':'返回')}
     <div>${inLobby?'选择角色进入深渊，点击空位创建新角色':'切换角色会重开本轮，未通关不扣魔晶'}</div>
@@ -135,8 +135,7 @@ function paintHeroCards(now){
 }
 async function enterHero(btn){
   const slot=chosenSlot,id=roleAt(slot).heroId;
-  if(id==='blade') loadHero(id);
-  if(id!=='blade'){
+  if(id!=='blade' || !art.vanguard){
     btn.disabled=true;btn.textContent='正在加载…';
     try{await loadHero(id);}
     catch{btn.disabled=false;btn.textContent='网络异常，点击重试';return;}
@@ -266,12 +265,12 @@ const qualityTotal=(list,q)=>list.reduce((sum,it)=>sum+acquiredCount(it.id,q),0)
 function qualityProgress(list,q){
   const eligible=list.filter(it=>canDropQuality(it,q));
   if(!eligible.length) return '—';
-  const seen=eligible.filter(it=>acquiredCount(it.id,q)>0).length;
+  const seen=eligible.filter(it=>isCollected(it.id,q)).length;
   return seen+'/'+eligible.length;
 }
 function groupProgress(g){
   const list=groups[g];
-  if(g===commonGroup) return `<span class="rareProgress">稀有　${progressTab?countGroup(g)+'/'+list.length:qualityProgress(list,0)}</span>`;
+  if(g===commonGroup) return `<span class="rareProgress">稀有　${progressTab?'默认拥有':'掉落 '+list.filter(it=>dropCount(it.id,0)>0).length+'/'+list.length}</span>`;
   return `<span class="qualityGrid">${setTiers.map(q=>{
     const total=list.filter(it=>canDropQuality(it,q)).length;
     const progress=progressTab?list.filter(it=>tier(it.id)===q).length+'/'+total:qualityProgress(list,q);
@@ -284,24 +283,28 @@ function dropSummary(){
   const levels=game.active?game.rateLevels:profile.rateLevels;
   return `<div class="dropSummary"><div>累计获取 <b>${number(counts.reduce((a,b)=>a+b))}</b> 件
     <small>含武器锻造 · ${routes[game.mode][0]}掉率</small></div>
-    ${qualityOrder.map((q,i)=>`<span style="--q:${colors[q]}">${tiers[q]} <b>${number(counts[i])}</b><small>每轮 ${rateLabel(q,game.mode,levels)}</small></span>`).join('')}</div>`;
+    ${qualityOrder.map((q,i)=>`<button data-act="collection" data-i="${q}" style="--q:${colors[q]}" aria-label="查看全部${tiers[q]}装备">${tiers[q]} <b>${number(counts[i])}</b><small>每轮 ${rateLabel(q,game.mode,levels)}</small></button>`).join('')}</div>`;
+}
+function groupCount(g){
+  if(progressTab) return countGroup(g)+' / '+groups[g].length;
+  const entries=collectionGroups[g];
+  return collectedCount(entries)+' / '+entries.length;
 }
 function codexPage(){
-  const g=selectedSet;
+  const g=selectedSet,count=collectedCount();
   const list=[commonGroup,weaponGroup,...sets.slice(0,suitCount).map((_,i)=>i)].map(i=>
     `<button class="${i===g?'selected':''}" data-act="set" data-i="${i}">
       <span class="spread">${sets[i][0]}${i===profile.activeSet?'<em>穿戴中</em>':improvesSet(i,game.stat.score)?'<b>↑</b>':''}
-      <small>${countGroup(i)} / ${groups[i].length}</small></span>${groupProgress(i)}</button>`).join('');
+      <small>${groupCount(i)}</small></span>${groupProgress(i)}</button>`).join('');
   const cards=groups[g].map(it=>{
     const {id,slot}=it,q=tier(id),equipped=profile.gear[slot];
     const badge=equipped===id?'<em>穿戴中</em>':'';
     return `<button data-act="select" data-id="${id}" aria-pressed="${id===selectedId}" title="${it.name}" class="codexItem ${q<0?'missing':''}" style="--q:${colors[q]||'#aaa4ba'}">
       ${tile(it.icon)}<div>${g===weaponGroup?it.name:slots[slot]}<small>${q<0?(g===weaponGroup?'未收集':'通用补位'):tiers[q]}</small></div>${badge}</button>`;
   }).join('');
-  const count=library.filter(it=>tier(it.id)>=0).length;
   const about=sets[g][1]+(g<suitCount?'　·　缺件刷到后自动穿戴':'');
   return `${dropSummary()}<div class="body columns">
-    <div class="groups"><h3>已收集 ${count} / ${library.length}</h3>
+    <div class="groups"><button class="collectionLink" data-act="collection" data-i="-1" aria-label="查看全部装备，已收集 ${count} 种">已收集 <b>${count} / ${collectionEntries.length}</b></button>
       <div class="progressTabs">${['累计获取','当前持有'].map((name,i)=>`<button data-act="progressTab" data-i="${i}" aria-pressed="${i===progressTab}">${name}</button>`).join('')}</div>
       <div class="qualityGrid legend" aria-label="各品质进度">${setTiers.map(q=>`<b style="color:${colors[q]}">${tiers[q]}</b>`).join('')}</div>
       <div class="setlist">${list}</div></div>
@@ -377,11 +380,50 @@ function dropCell(it,q){
   const {id,slot}=it;
   if(!canDropQuality(it,q)) return '<i class="unavailable" aria-label="无此品质"></i>';
   const n=acquiredCount(id,q),held=tier(id)===q,worn=held && profile.gear[slot]===id;
-  const label=`${it.name} · ${tiers[q]}，${sourceLabel(id,q)}${worn?'，穿戴中':''}`;
-  return `<button class="dropCell ${n||held?'lit':''}" data-act="pickDrop" data-id="${id}" data-q="${q}"
+  const lit=isCollected(id,q);
+  const label=`${it.name} · ${tiers[q]}，${lit?sourceLabel(id,q):'未收集'}${worn?'，穿戴中':''}`;
+  return `<button class="dropCell ${lit?'lit':''}" data-act="pickDrop" data-id="${id}" data-q="${q}"
     aria-label="${label}" aria-pressed="false">${tile(it.icon)}
     ${worn?'<span>穿戴中</span>':''}
-    ${n||held?`<b class="${n>=10000?'long':''}">${number(n)}</b>`:''}</button>`;
+    ${lit?`<b class="${n>=10000?'long':''}">${n?number(n):'✓'}</b>`:''}</button>`;
+}
+// 一个套装的列始终对应相同部位，筛掉已收集的格子时也不挪动其余图标。
+function collectionSection(g,filter,missing){
+  const list=groups[g];
+  const rows=qualityOrder.filter(q=>filter<0 || q===filter).map(q=>{
+    const visible=it=>canDropQuality(it,q) && (!missing || !isCollected(it.id,q));
+    const count=list.filter(visible).length;
+    if(!count) return '';
+    return `<div class="dropRow" style="--q:${colors[q]}" data-q="${q}">
+      <div class="qualityName">${tiers[q]}<small>${missing?'缺 '+count:qualityProgress(list,q)}</small></div>
+      ${list.map(it=>visible(it)?dropCell(it,q):'<i aria-hidden="true"></i>').join('')}</div>`;
+  }).join('');
+  if(!rows) return '';
+  return `<section data-group="${g}" style="--cols:${list.length}">
+    <div class="dropHead"><b>${sets[g][0]}</b>${list.map(it=>`<span>${g===weaponGroup?it.name:slots[it.slot]}</span>`).join('')}</div>
+    ${rows}</section>`;
+}
+function showCollection(filter=-1,missing=false){
+  const stats=[-1,...qualityOrder].map(q=>{
+    const entries=q<0?collectionEntries:collectionEntries.filter(it=>it.q===q);
+    return {q,seen:collectedCount(entries),total:entries.length};
+  });
+  const {seen,total}=stats.find(s=>s.q===filter);
+  const tabs=stats.map(({q,seen,total})=>{
+    return `<button data-act="collection" data-i="${q}" aria-pressed="${q===filter}" style="--q:${colors[q]||'var(--gold)'}">
+      ${tiers[q]||'全部'} <b>${seen}/${total}</b></button>`;
+  }).join('');
+  const content=groups.map((_,g)=>collectionSection(g,filter,missing)).join('');
+  historyLayer.innerHTML=`<article class="dropSheet collectionSheet" role="dialog" aria-modal="true" aria-label="全部装备">
+    <header><strong>全部装备</strong><button data-act="backToCodex" class="close" aria-label="返回图鉴">×</button></header>
+    <div class="collectionTabs">${tabs}
+      <button data-act="missingOnly" data-i="${filter}" aria-pressed="${missing}">只看未收集</button></div>
+    <div class="collectionList" tabindex="0" aria-label="按套装和品质查看装备">${content||'<p>该分类已全部收集</p>'}</div>
+    <footer><div><div class="dropInfo">${tiers[filter]||'全部'}　已收集 ${seen} / ${total} 种　·　还缺 ${total-seen} 种${content?'　·　点击装备查看获取记录':''}</div>
+      <small>同一装备按品质分别点亮。班图族默认拥有，重复获取只增加件数。</small></div>
+      <div class="dropAction">${button('backToCodex','返回图鉴')}</div></footer>
+    </article>`;
+  openSheet();
 }
 function showHistory(id,quality){
   const g=selectedSet,list=groups[g];
@@ -413,14 +455,16 @@ function showHistory(id,quality){
   if(items[id]) pickDrop(id,quality);
 }
 function sourceLabel(id,q){
-  return '掉落 '+number(dropCount(id,q))+' 件'+(items[id].set===weaponGroup?' · 锻造 '+forgeCount(id,q)+' 件':'');
+  if(q>0 && isCollected(id,q) && !acquiredCount(id,q)) return '旧档已收集 · 次数未记录';
+  return (items[id].set===commonGroup?'默认拥有 · ':'')+'掉落 '+number(dropCount(id,q))+' 件'+(items[id].set===weaponGroup?' · 锻造 '+forgeCount(id,q)+' 件':'');
 }
 function pickDrop(id,q){
   const it=items[id],owned=tier(id);
   $('.dropCell[aria-pressed=true]')?.setAttribute('aria-pressed','false');
   $(`.dropCell[data-id="${id}"][data-q="${q}"]`).setAttribute('aria-pressed','true');
-  const state=owned<0?'未收集':(profile.gear[it.slot]===id?'穿戴中':'已持有')+' · '+tiers[owned];
+  const state=!isCollected(id,q)?'该品质未收集':owned===q?(profile.gear[it.slot]===id?'穿戴中':'已持有'):'已收集';
   $('.dropInfo').innerHTML=`<b style="color:${colors[q]}">${tiers[q]}　${it.name}</b>　${sourceLabel(id,q)}　<small>${state}</small>`;
+  if($('.collectionSheet')) $('.dropAction').innerHTML=button('locateItem','定位装备',true,`data-id="${id}"`);
 }
 function rateRow(q){
   const level=profile.rateLevels[q],maxed=level>=maxRateLevel,cost=rateCost(q);
@@ -607,6 +651,13 @@ function dispatchAction(act,btn){
     return panel(true);
   }
   if(act==='history') return showHistory();
+  if(act==='collection') return showCollection(i,!!$('.collectionTabs [data-act=missingOnly][aria-pressed=true]'));
+  if(act==='missingOnly') return showCollection(i,btn.getAttribute('aria-pressed')!=='true');
+  if(act==='locateItem'){
+    closeHistory();
+    selectItem(id);
+    return panel();
+  }
   if(act==='pickDrop') return pickDrop(id,+btn.dataset.q);
   if(act==='backToCodex') return closeHistory();
   if(act==='stepSet'){
