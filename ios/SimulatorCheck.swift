@@ -1,6 +1,23 @@
 #if DEBUG && targetEnvironment(simulator)
 import WebKit
 
+// iOS 18.5 模拟器没有 libswiftWebKit，使用原生消息接口接收异步结果。
+@MainActor
+private final class SimulatorResult: NSObject, WKScriptMessageHandler {
+    let output: URL
+
+    init(output: URL) {
+        self.output = output
+        super.init()
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let text = message.body as? String else { return }
+        try? text.write(to: output, atomically: true, encoding: .utf8)
+        controller.removeScriptMessageHandler(forName: message.name)
+    }
+}
+
 // 仅在模拟器的调试构建中，使用全新的测试容器。真机包不编译这段代码。
 @MainActor
 func runSimulatorCheck(_ web: WKWebView) {
@@ -51,18 +68,22 @@ func runSimulatorCheck(_ web: WKWebView) {
         await until(()=>!game.player.run && game.player.motion?.current.upright===1, 'standing after running');
         check(limbCache.has('bladehead'), 'unified blade head');
     }
-    await delay(400);
+    // 等视图切换完成，让系统截取到图鉴和战场的实际画面。
+    for(let i=0;i<4;i++) await new Promise(resolve=>requestAnimationFrame(resolve));
+    await delay(800);
     return 'PASS ' + stage + ' ' + innerWidth + 'x' + innerHeight + ' ' + collectedCount() + '/' + collectionEntries.length;
     """
-    web.callAsyncJavaScript(js, arguments: ["stage": stage], in: nil, in: .page) { result in
-        let text: String
-        switch result {
-        case .success(let value):
-            text = value as? String ?? "FAIL missing test result"
-        case .failure(let error):
-            text = "FAIL \((error as NSError).userInfo)"
-        }
-        try? text.write(to: output, atomically: true, encoding: .utf8)
-    }
+    let controller = web.configuration.userContentController
+    controller.removeScriptMessageHandler(forName: "simulationResult")
+    controller.add(SimulatorResult(output: output), name: "simulationResult")
+    web.evaluateJavaScript("""
+    (async (stage) => {
+        \(js)
+    })('\(stage)').then(
+        result => window.webkit.messageHandlers.simulationResult.postMessage(result),
+        err => window.webkit.messageHandlers.simulationResult.postMessage('FAIL ' + err)
+    );
+    void 0;
+    """, completionHandler: nil)
 }
 #endif
