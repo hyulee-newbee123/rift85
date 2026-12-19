@@ -7,6 +7,9 @@ ios = Path(__file__).resolve().parent
 root = ios.parent
 game = ios / 'Game'
 html = (root / 'index.html').read_text(encoding='utf8')
+# App 使用包内资源，不执行网站入口跳转，也不放宽本地页面的脚本策略。
+html = re.sub(r'<script id="web-launch">.*?</script>\n', '', html, flags=re.S)
+html = re.sub(r' *<a id="compat".*?</a>\n', '', html)
 version = re.search(r'class="version">v(\d+\.\d+\.\d+)<', (root / 'menus.js').read_text(encoding='utf8'))[1]
 build = version.replace('.', '')
 scripts = re.findall(r'(?:src|href)="([\w./-]+\.(?:js|css))\?v=(\d+)"', html)

@@ -101,7 +101,11 @@ nav svg{width:30px;height:30px;color:#ffd78b;fill:none;stroke:currentColor;strok
 .loadInfo{display:flex;align-items:center;justify-content:space-between;margin-top:13px;font-variant-numeric:tabular-nums}
 .loadInfo small,.loadInfo b{color:#f8eadd;font-size:clamp(15px,2.5vmin,20px);letter-spacing:1px}
 .loadInfo b{color:#ffda91}
-#retry{margin-top:16px;padding:10px 28px;font-size:17px;border:1px solid #f3c27a;border-radius:4px;background:#492f39;color:#ffe3a8}
+.loadActions{position:relative;display:flex;justify-content:center;gap:12px;top:14px;height:0}
+#retry,#compat{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;font-size:17px;border:1px solid #f3c27a;border-radius:4px;background:#492f39;color:#ffe3a8;text-decoration:none}
+#compat{background:#ead39b;color:#2d1e20;animation:showCompat 0s 6s backwards}
+#retry:not([hidden])+#compat{animation:none}
+@keyframes showCompat{from{visibility:hidden}to{visibility:visible}}
 @media(orientation:portrait){#loading{inset:50% auto auto 50%;width:100vh;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}}
 #notice{position:absolute;bottom:152px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#100d24ed 18% 82%,transparent);color:#fff0c7;padding:12px 70px;pointer-events:none;opacity:0;transition:opacity .22s;white-space:nowrap;text-shadow:0 1px 4px black}
 @media(pointer:coarse){.skill kbd{display:none}}

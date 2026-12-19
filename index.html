@@ -5,8 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#100d22">
 <title>月蚀深渊 · 深渊挑战</title>
+<script id="web-launch">
+// 内置浏览器直接走同站单文件入口。保留登录回调及分享参数，断网时仍可用已缓存的普通版。
+if(/^https?:$/.test(location.protocol) && location.hostname!=='appassets.androidplatform.net' &&
+   navigator.onLine!==false && /MicroMessenger|QQ\/|MQQBrowser|Qzone/i.test(navigator.userAgent)){
+  const entry=new URL('./play.html',location.href);
+  entry.search=location.search;
+  entry.searchParams.set('v','175');
+  entry.hash=location.hash;
+  location.replace(entry.href);
+}
+</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20fill%3D%22%23180e29%22%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2212%22%2F%3E%3Ccircle%20fill%3D%22%23ffd68a%22%20cx%3D%2230%22%20cy%3D%2234%22%20r%3D%2223%22%2F%3E%3Ccircle%20fill%3D%22%23281634%22%20cx%3D%2236%22%20cy%3D%2229%22%20r%3D%2221%22%2F%3E%3Cpath%20fill%3D%22%23fff1bf%22%20d%3D%22M47%204l3%208%208%203-8%203-3%208-3-8-8-3%208-3z%22%2F%3E%3C%2Fsvg%3E">
-<link rel="stylesheet" href="game.css?v=174">
+<link rel="stylesheet" href="game.css?v=175">
 </head>
 <body>
 <main id="game" aria-label="月蚀深渊">
@@ -62,19 +73,22 @@
   <h1>月蚀深渊</h1>
   <div class="loadTrack"><div></div></div>
   <div class="loadInfo"><small role="status">正在开启深渊</small><b>0%</b></div>
-  <button id="retry" hidden>重新加载</button>
+  <div class="loadActions">
+    <button id="retry" hidden>重新加载</button>
+    <a id="compat" href="./play.html?v=175">兼容版启动</a>
+  </div>
 </section>
-<script defer src="audio.js?v=174"></script>
-<script defer src="equipment.js?v=174"></script>
-<script defer src="battle.js?v=174"></script>
-<script defer src="render.js?v=174"></script>
-<script defer src="runner.js?v=174"></script>
-<script defer src="assets.js?v=174"></script>
-<script defer src="vendor/supabase.js?v=174"></script>
-<script defer src="cloud-config.js?v=174"></script>
-<script defer src="cloud.js?v=174"></script>
-<script defer src="cloud-menu.js?v=174"></script>
-<script defer src="menus.js?v=174"></script>
-<script defer src="controls.js?v=174"></script>
+<script defer src="audio.js?v=175"></script>
+<script defer src="equipment.js?v=175"></script>
+<script defer src="battle.js?v=175"></script>
+<script defer src="render.js?v=175"></script>
+<script defer src="runner.js?v=175"></script>
+<script defer src="assets.js?v=175"></script>
+<script defer src="vendor/supabase.js?v=175"></script>
+<script defer src="cloud-config.js?v=175"></script>
+<script defer src="cloud.js?v=175"></script>
+<script defer src="cloud-menu.js?v=175"></script>
+<script defer src="menus.js?v=175"></script>
+<script defer src="controls.js?v=175"></script>
 </body>
 </html>

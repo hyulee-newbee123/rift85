@@ -290,8 +290,13 @@ $$('[data-tile]').forEach(el=>{
   const n=+el.dataset.tile;
   el.classList.toggle('gear',n>=16);el.style.cssText=tileStyle(n);
 });
+let starting=false;
 async function startGame(){
-  if(!await prepareArt()) return;
+  if(starting || ready) return;
+  starting=true;
+  try{
+    if(!await prepareArt()) return;
+  }finally{ starting=false; }
   newBattle();
   draw();
   ready=true;$('#loading').hidden=true;
@@ -300,6 +305,7 @@ async function startGame(){
   if(!writable) notice('浏览器未开启本地存储，当前进度仅本次有效');
   cloud.start();
   preloadExtras();
+  cacheGameFiles();
 }
 $('#retry').addEventListener('click',startGame);
 startGame();

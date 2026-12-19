@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHmac,randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 
-const assets=/^(index\.html|game\.css|(audio|equipment|battle|render|runner|assets|menus|controls|sw|cloud|cloud-menu|vendor\/supabase)\.js|art\/[\w-]+\.webp)$/;
+const assets=/^((index|play)\.html|game\.css|(audio|equipment|battle|render|runner|assets|menus|controls|sw|cloud|cloud-menu|vendor\/supabase)\.js|art\/[\w-]+\.webp)$/;
 const types={html:'text/html',js:'application/javascript',css:'text/css',webp:'image/webp'};
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -28,12 +28,18 @@ export async function startMock(){
       const {pathname,searchParams}=new URL(req.url,origin);
       if(req.method==='GET' && pathname.startsWith('/rift85/')){
         const file=pathname.slice('/rift85/'.length)||'index.html';
+        const config='window.RIFT85_CLOUD='+JSON.stringify({url:origin,publishableKey:'sb_publishable_test'})+';';
         if(file==='cloud-config.js'){
           res.writeHead(200,{'Content-Type':types.js});
-          return res.end('window.RIFT85_CLOUD='+JSON.stringify({url:origin,publishableKey:'sb_publishable_test'})+';');
+          return res.end(config);
         }
         if(!assets.test(file)) return json({},404);
-        const content=await readFile(new URL('../'+file,import.meta.url));
+        let content=await readFile(new URL('../'+file,import.meta.url));
+        if(file==='play.html'){
+          const html=content.toString().replace(/window\.RIFT85_CLOUD=\{[^}]+\};/,()=>config);
+          if(!html.includes(config)) return json({},500);
+          content=Buffer.from(html);
+        }
         res.writeHead(200,{'Content-Type':types[file.split('.').pop()],'Content-Length':content.length});
         return res.end(content);
       }
