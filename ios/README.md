@@ -16,7 +16,7 @@
 在仓库的 **Actions → iOS device IPA → Run workflow** 选择要构建的分支。流程仅手动触发，使用 GitHub 的 macOS 构建机，无需在仓库中配置 Apple 账号、证书或私钥。
 
 - `Rift85-iOS-unsigned` 包含 arm64 真机 IPA 和 SHA-256 校验文件，保留 14 天。
-- `Rift85-iOS-check` 包含 iPhone 模拟器的图鉴与战斗截图、测试结果，保留 7 天。模拟器使用临时数据容器，与真机包分开编译。
+- `Rift85-iOS-check` 包含 iPhone 和 iPad 模拟器的图鉴与战斗截图、测试结果，保留 7 天。每台模拟器都使用独立的临时数据容器，与真机包分开编译。
 
 ## 在 Mac 本地运行
 
@@ -36,4 +36,4 @@ bash ios/build.sh
 bash ios/simulator.sh
 ```
 
-第二条命令需要可用的 iOS 模拟器运行时。检查覆盖离线启动、收集统计、传世武器升级材料门槛、退出重进后恢复进度和剑士跑停动作。
+第二条命令需要可用的 iOS 模拟器运行时，默认编译并检查 iPhone。之后运行 `bash ios/simulator.sh ipad` 可以复用这份模拟器构建来检查 iPad。测试覆盖离线启动、收集统计、传世武器升级材料门槛、退出重进后恢复进度和剑士跑停动作。

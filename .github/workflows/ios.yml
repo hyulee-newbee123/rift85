@@ -22,8 +22,32 @@ jobs:
             ios/out/*.sha256
           if-no-files-found: error
           retention-days: 14
-      - name: Run the bundled game in an iPhone simulator
-        run: bash ios/simulator.sh
+
+  simulator:
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build for the iOS simulator
+        id: compile
+        run: |
+          bash -n ios/simulator.sh
+          bash ios/simulator.sh build
+      - name: Verify iPhone
+        timeout-minutes: 12
+        run: bash ios/simulator.sh iphone
+      - name: Verify iPad
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        timeout-minutes: 12
+        run: bash ios/simulator.sh ipad
+      - name: Check results of both launches on each device
+        run: |
+          for phase in catalog battle ipad-catalog ipad-battle; do
+            test -s "ios/out/check/$phase.png"
+            grep -q '^PASS ' "ios/out/check/$phase.txt"
+          done
       - uses: actions/upload-artifact@v6
         if: always()
         with:
