@@ -1,0 +1,11 @@
+/Game/
+/out/
+/Build.xcconfig
+xcuserdata/
+*.xcuserstate
+.DS_Store
+__pycache__/
+*.mobileprovision
+*.p12
+*.p8
+*.ipa

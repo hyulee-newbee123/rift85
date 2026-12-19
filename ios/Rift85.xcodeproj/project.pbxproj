@@ -1,0 +1,110 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        111111111111111111111B01 = {isa = PBXBuildFile; fileRef = 111111111111111111111F01; };
+        111111111111111111111B02 = {isa = PBXBuildFile; fileRef = 111111111111111111111F02; };
+        111111111111111111111B03 = {isa = PBXBuildFile; fileRef = 111111111111111111111F03; };
+        111111111111111111111B04 = {isa = PBXBuildFile; fileRef = 111111111111111111111F04; };
+        111111111111111111111F00 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Rift85.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        111111111111111111111F01 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
+        111111111111111111111F02 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorCheck.swift; sourceTree = "<group>"; };
+        111111111111111111111F03 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+        111111111111111111111F04 = {isa = PBXFileReference; lastKnownFileType = folder; path = Game; sourceTree = "<group>"; };
+        111111111111111111111F05 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        111111111111111111111F06 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Build.xcconfig; sourceTree = "<group>"; };
+        111111111111111111111A01 = {isa = PBXGroup; children = (111111111111111111111F01,111111111111111111111F02,111111111111111111111F03,111111111111111111111F04,111111111111111111111F05,111111111111111111111F06,111111111111111111111A02,); sourceTree = "<group>"; };
+        111111111111111111111A02 = {isa = PBXGroup; children = (111111111111111111111F00,); name = Products; sourceTree = "<group>"; };
+        111111111111111111111A03 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (111111111111111111111B01,111111111111111111111B02,); runOnlyForDeploymentPostprocessing = 0; };
+        111111111111111111111A04 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        111111111111111111111A05 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (111111111111111111111B03,111111111111111111111B04,); runOnlyForDeploymentPostprocessing = 0; };
+        111111111111111111111A06 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 111111111111111111111C02;
+            buildPhases = (111111111111111111111A03,111111111111111111111A04,111111111111111111111A05,);
+            buildRules = ();
+            dependencies = ();
+            name = Rift85;
+            productName = Rift85;
+            productReference = 111111111111111111111F00;
+            productType = "com.apple.product-type.application";
+        };
+        111111111111111111111A07 = {
+            isa = PBXProject;
+            attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; };
+            buildConfigurationList = 111111111111111111111C01;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = "zh-Hans";
+            hasScannedForEncodings = 0;
+            knownRegions = ("zh-Hans",en,Base,);
+            mainGroup = 111111111111111111111A01;
+            productRefGroup = 111111111111111111111A02;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (111111111111111111111A06,);
+        };
+        111111111111111111111C01 = {isa = XCConfigurationList; buildConfigurations = (111111111111111111111C03,111111111111111111111C04,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        111111111111111111111C02 = {isa = XCConfigurationList; buildConfigurations = (111111111111111111111C05,111111111111111111111C06,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        111111111111111111111C03 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                SDKROOT = iphoneos;
+                ONLY_ACTIVE_ARCH = YES;
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+            };
+            name = Debug;
+        };
+        111111111111111111111C04 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                SDKROOT = iphoneos;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                SWIFT_OPTIMIZATION_LEVEL = "-O";
+                VALIDATE_PRODUCT = YES;
+            };
+            name = Release;
+        };
+        111111111111111111111C05 = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = 111111111111111111111F06;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                INFOPLIST_FILE = Info.plist;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+                PRODUCT_BUNDLE_IDENTIFIER = com.embercourt.rift85;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SUPPORTS_MACCATALYST = NO;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Debug;
+        };
+        111111111111111111111C06 = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = 111111111111111111111F06;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                INFOPLIST_FILE = Info.plist;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+                PRODUCT_BUNDLE_IDENTIFIER = com.embercourt.rift85;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SUPPORTS_MACCATALYST = NO;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Release;
+        };
+    };
+    rootObject = 111111111111111111111A07;
+}

@@ -1,6 +1,7 @@
 'use strict';
 const dialog=$('#modal article');
-const phoneApp=location.hostname==='appassets.androidplatform.net';
+const iosApp=location.protocol==='file:' && navigator.userAgent.includes('Rift85IOS/');
+const phoneApp=iosApp || location.hostname==='appassets.androidplatform.net';
 const button=(act,txt,gold=false,extra='')=>`<button class="btn${gold?' gold':''}" data-act="${act}" ${extra}>${txt}</button>`;
 const tile=n=>`<i class="tile${n>=16?' gear':''}" style="${tileStyle(n)}"></i>`;
 const inactive=v=>v?'disabled':'';
@@ -54,7 +55,7 @@ function panel(keepListPosition=false){
     dialog.querySelectorAll('.moves small').forEach(el=>el.textContent=el.textContent.split(' · ').pop());
     const lines=dialog.querySelectorAll('p');
     lines[0].textContent='在左半屏按住拖动，摇杆跟随手指。轻点魔物追击，长按普攻连续攻击。';
-    lines[1].textContent='红圈亮起时用'+skillName(4)+'闪避。按手机返回键关闭面板，再按一次可将游戏切到后台。';
+    lines[1].textContent='红圈亮起时用'+skillName(4)+'闪避。'+(iosApp?'点击右上角关闭面板，切到后台会自动暂停。':'按手机返回键关闭面板，再按一次可将游戏切到后台。');
   }
   if(modal==='codex'){
     $('.setlist').scrollTop=scrollTop;

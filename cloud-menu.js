@@ -74,7 +74,7 @@ function bindCloudPage(){
   });
 }
 function exportProfile(){
-  // Android WebView 由宿主调起系统文件选择器，导出内容与网页版一致。
+  // 手机安装包由宿主调起系统文件选择器，导出内容与网页版一致。
   if(phoneApp){
     window.prompt('rift85-export',JSON.stringify(profile));
     return;
