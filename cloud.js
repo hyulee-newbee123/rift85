@@ -1,31 +1,58 @@
 'use strict';
-// 云端、备份文件只接受当前版本的角色数据。旧游客档先由 equipment.js 迁移。
+// 旧版单角色存档沿用剑士，缺失的共享材料及武器选择由 restoreProfile 补齐。
 function validProfile(p){
-  const object=v=>v && typeof v==='object' && !Array.isArray(v);
+  const object=v=>v!=null && typeof v==='object' && !Array.isArray(v);
   const uint=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v) && v>=0 && v<=max;
   const array=(v,n,fn)=>Array.isArray(v) && v.length===n && v.every(fn);
   const itemMap=(v,fn)=>object(v) && Object.entries(v).every(([id,x])=>
     Object.hasOwn(items,id) && fn(items[id],x));
-  return object(p) && Object.keys(p).every(k=>Object.hasOwn(profile,k)) &&
-    ['gold','shards','runs','record','dropStart'].every(k=>uint(p[k])) && p.dropStart<=p.runs &&
-    ['sound','music','shake','repeat'].every(k=>typeof p[k]==='boolean') &&
-    uint(p.mode,routes.length-1) && isWearableSet(p.activeSet) &&
-    array(p.talents,talents.length,v=>uint(v,5)) &&
-    array(p.rateLevels,tiers.length,v=>uint(v,maxRateLevel)) && p.rateLevels[0]===0 &&
-    itemMap(p.book,(it,q)=>uint(q,tiers.length-1) && canDropQuality(it,q)) &&
-    groups[commonGroup].every(it=>p.book[it.id]===0) &&
-    array(p.gear,slots.length,(id,slot)=>uint(id) && items[id]?.slot===slot && p.book[id]!=null) &&
-    itemMap(p.tuning,(it,v)=>uint(v,2) && p.book[it.id]>0) &&
-    itemMap(p.dropCounts,(_,v)=>array(v,tiers.length,n=>uint(n))) &&
-    Array.isArray(p.recent) && p.recent.length<=library.length &&
-    p.recent.every(id=>uint(id) && p.book[id]!=null);
+  const validHero=h=>typeof h.heroId==='string' && Object.hasOwn(heroes,h.heroId) && validHeroName(h.heroName) &&
+    ['runs','record','dropStart'].every(k=>uint(h[k])) && h.dropStart<=h.runs &&
+    uint(h.mode,routes.length-1) && isWearableSet(h.activeSet) &&
+    array(h.talents,talents.length,v=>uint(v,5)) &&
+    array(h.rateLevels,tiers.length,v=>uint(v,maxRateLevel)) && h.rateLevels[0]===0 &&
+    // 武器可锻造到超凡，但锻造不能算作超凡掉落。
+    itemMap(h.book,(it,q)=>uint(q,tiers.length-1) && (canDropQuality(it,q) || (it.set===weaponGroup && q===4))) &&
+    (h.weaponId==null || (uint(h.weaponId) && items[h.weaponId]?.slot===0 && h.book[h.weaponId]!=null)) &&
+    groups[commonGroup].every(it=>h.book[it.id]===0) &&
+    array(h.gear,slots.length,(id,slot)=>uint(id) && items[id]?.slot===slot && h.book[id]!=null) &&
+    itemMap(h.tuning,(it,v)=>uint(v,2) && h.book[it.id]>0) &&
+    // 旧版套装、武器曾掉落稀有，不能用当前掉落池回查全部历史。
+    itemMap(h.dropCounts,(it,v)=>array(v,tiers.length,n=>uint(n)) && (it.set!==weaponGroup || v[4]===0)) &&
+    Array.isArray(h.recent) && h.recent.length<=library.length &&
+    h.recent.every(id=>uint(id) && h.book[id]!=null);
+  if(!object(p) || !Object.keys(p).every(k=>Object.hasOwn(profile,k))) return false;
+  if(!uint(p.gold) || !uint(p.shards) || (p.stones!==undefined && !uint(p.stones)) ||
+     !['sound','music','shake','repeat'].every(k=>typeof p[k]==='boolean')) return false;
+  // 旧档完全没有角色栏。新档缺少部分角色信息时不能误当成旧档读取。
+  if(['slotId','heroId','heroName'].every(k=>!Object.hasOwn(p,k))){
+    return (p.reserves===undefined || (object(p.reserves) && !Object.keys(p.reserves).length)) &&
+      validHero({...p,heroId:'blade',heroName:heroes.blade.name});
+  }
+  if(!slotIds.includes(p.slotId) || !validHero(p) || !object(p.reserves) ||
+     Object.keys(p.reserves).length>=slotIds.length) return false;
+  // 同职业可以有多个角色，但角色名必须唯一。备用栏只保留完整的个人进度。
+  const names=new Set([p.heroName]);
+  for(const [slot,h] of Object.entries(p.reserves)){
+    if(!slotIds.includes(slot) || slot===p.slotId || !object(h) || Object.keys(h).length!==heroKeys.length ||
+       !heroKeys.every(k=>Object.hasOwn(h,k) && h[k]!==undefined) || !validHero(h) || names.has(h.heroName)) return false;
+    names.add(h.heroName);
+  }
+  return true;
 }
 const cloud=window.cloud=(()=>{
   const config=window.RIFT85_CLOUD||{};
   const enabled=!!(config.url && config.publishableKey?.startsWith('sb_publishable_'));
   const copy=p=>JSON.parse(JSON.stringify(p));
-  // Postgres jsonb 会调整键顺序。角色的嵌套对象均以数字装备 ID 为键。
-  const same=(a,b)=>Object.keys(profile).every(key=>JSON.stringify(a[key])===JSON.stringify(b[key]));
+  // Postgres jsonb 会调整备用角色的字段顺序，比较时按键取值，兼容旧版缺失的默认字段。
+  const defaults=newProfile();
+  function sameData(a,b){
+    if(a===b) return true;
+    if(!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
+    const keys=Object.keys(a);
+    return keys.length===Object.keys(b).length && keys.every(k=>Object.hasOwn(b,k) && sameData(a[k],b[k]));
+  }
+  const same=(a,b)=>Object.keys(defaults).every(key=>sameData(a[key]??defaults[key],b[key]??defaults[key]));
   let client,account,guest,message='',recovery=false;
   function refresh(){
     const button=$('#cloudSave');
@@ -35,13 +62,14 @@ const cloud=window.cloud=(()=>{
     button.classList.toggle('alert',!!pending && !account.busy);
     button.querySelector('span').textContent=account?.conflict?'选档':synced?'已同步':account?.busy?'同步中':pending?'待同步':'存档';
     button.title=account?'账号与存档 · '+message:'账号与存档';
-    if(modal==='cloud') panel();
+    if(modal==='cloud' || modal==='start') panel();
   }
   function status(text){
     message=text;
     refresh();
   }
   function switchProfile(data){
+    if(modal) closeHistory();
     restoreProfile(copy(data));
     selectedSet=profile.activeSet;
     selectedId=groups[selectedSet][0].id;

@@ -4,7 +4,8 @@ const hud={hp:$('.hp div'),hpValue:$('.hp span'),mp:$('.mp div'),mpValue:$('.mp 
   objective:$('#objective'),money:$('#money'),lord:$('#bossBar'),bossLife:$('#bossBar i'),
   auto:$('#auto'),autoText:$('#auto span'),codex:$('.shortcut[data-act=codex]')};
 const knob=pad.querySelector('b'), bearing=pad.querySelector('.bearing');
-const stick={x:0,y:0,targetX:0,targetY:0,originX:0,originY:0,radius:0};
+const stick={x:0,y:0,targetX:0,targetY:0,originX:0,originY:0,radius:0,
+  homeX:0,homeY:0,floating:false,tapTarget:null};
 let padPointer=null,attackPointer=null,toastTimeout=0;
 function notice(message){
   const el=$('#notice');
@@ -13,12 +14,27 @@ function notice(message){
   toastTimeout=setTimeout(()=>el.style.opacity=0,1900);
 }
 function tileStyle(n){
+  if(n>=30){
+    const {sheet,x,y,w,h}=atlasFrame(n);
+    return `background-image:var(--${sheet});background-size:${100/w}% ${100/h}%;background-position:${100*x/(1-w)}% ${100*y/(1-h)}%`;
+  }
   if(n<16) return `background-position:${n%4*100/3}% ${Math.floor(n/4)*100/3}%`;
   const row=Math.floor((n-16)/3),h=[400,398,456][row],y=[0,400,798][row];
   return `background-size:300% ${125400/h}%;background-position:${(n-16)%3*50}% ${y*100/(1254-h)}%`;
 }
+function skillIcon(i){return profile.heroId==='mage'?41+i:i===4?5:profile.heroId==='gunner'?31+i:i;}
 function updateHud(){
   const b=game,p=b.player;
+  if(b.shownHero!==profile.heroId){
+    b.shownHero=profile.heroId;
+    const hero=heroes[profile.heroId];
+    $('.identity strong').textContent=profile.heroName;
+    $('#portrait i').style.cssText=tileStyle(hero.portrait);
+    buttons.forEach((btn,i)=>{
+      btn.querySelector('i').style.cssText=tileStyle(skillIcon(i));
+      btn.title=skillName(i);
+    });
+  }
   if(b.shownHp!==p.hp || b.shownMax!==b.stat.hp){
     hud.hp.style.transform='scaleX('+p.hp/b.stat.hp+')';
     hud.hpValue.textContent=number(p.hp)+' / '+number(b.stat.hp);
@@ -38,6 +54,10 @@ function updateHud(){
   const title=`第 ${profile.runs+(b.cleared===1?0:1)} 轮　·　${objective}`;
   if(hud.objective.innerHTML!==title) hud.objective.innerHTML=title;
   hud.lord.style.display=b.stage==='boss' && !b.cleared?'block':'none';
+  if(b.mode===3 && b.stage==='boss' && b.shownGuard!==b.stat.throneGuard){
+    b.shownGuard=b.stat.throneGuard;
+    $('#bossBar span').textContent=bossProfiles[3].name+' · '+(b.stat.throneGuard?'护盾减伤 '+b.stat.throneGuard+'%':'护盾已破');
+  }
   if(b.stage==='boss'){const lord=b.enemies[b.enemies.length-1];hud.bossLife.style.width=lord.hp/lord.max*100+'%';}
   if(b.shownAuto!==auto){
     hud.auto.classList.toggle('on',auto);
@@ -73,6 +93,7 @@ function resize(){
   if(game){
     for(const p of [game.player,game.core,...game.enemies,...game.fx]){
       p.x*=W/ow;p.y*=H/oh;
+      if(p.tx!=null && p.ty!=null){p.tx*=W/ow;p.ty*=H/oh;}
       if(p.attack){
         for(const key of ['x','sx','tx']) if(key in p.attack) p.attack[key]*=W/ow;
         for(const key of ['y','sy','ty']) if(key in p.attack) p.attack[key]*=H/oh;
@@ -92,10 +113,13 @@ function resetPad(immediate=false){
   if(id!==null && pad.hasPointerCapture(id)) pad.releasePointerCapture(id);
   input.stick[0]=input.stick[1]=stick.targetX=stick.targetY=0;
   pad.classList.remove('held','engaged');
-  if(immediate){
+  pad.style.transform='';
+  stick.tapTarget=null;
+  if(immediate || stick.floating){
     stick.x=stick.y=0;
     knob.style.transform='';
   }
+  stick.floating=false;
 }
 function clearInput(){
   input.keys.clear();
@@ -115,15 +139,26 @@ function animatePad(dt){
   knob.style.transform=`translate3d(${stick.x}px,${stick.y}px,0)`;
   if(stick.x || stick.y) bearing.style.transform=`rotate(${Math.atan2(stick.y,stick.x)}rad)`;
 }
+// 在游戏坐标系里移动底盘，横屏和竖屏旋转后使用同一套触控逻辑。
+function movePad(x,y){
+  stick.originX=x;stick.originY=y;
+  pad.style.transform=`translate3d(${x-stick.homeX}px,${y-stick.homeY}px,0)`;
+}
 function steer(pt){
   let x=pt.x-stick.originX,y=pt.y-stick.originY;
   const d=Math.hypot(x,y),radius=stick.radius;
+  // 小幅转向固定圆心。满推后只跟随超出的距离，手指回拉即可转向。
+  const reach=radius*.7;
+  if(stick.floating && d>reach) movePad(pt.x-x*reach/d,pt.y-y*reach/d);
   const thumb=Math.min(.83,radius*.58/(d||1));
   stick.targetX=x*thumb;stick.targetY=y*thumb;
   // Radial dead zone, then a gentle ramp. A full push always reaches full speed.
   const t=clamp((d/radius-.083)/.61,0,1);
   const strength=t*(.65+.35*t);
-  if(strength && !input.stick[0] && !input.stick[1]) manualMove();
+  if(strength && !input.stick[0] && !input.stick[1]){
+    stick.tapTarget=null;
+    manualMove();
+  }
   pad.classList.toggle('engaged',strength>0);
   // Let small thumb errors near a cardinal direction fade out continuously.
   x*=clamp((Math.abs(x)/(d||1)-.065)/.17,0,1);
@@ -138,6 +173,7 @@ function manualMove(){
 }
 function useSkill(i){
   if(!ready || modal || game.cleared) return;
+  stick.tapTarget=null;
   begin();
   input.queue=i;
 }
@@ -149,7 +185,7 @@ function toggleAuto(){
   }
   updateHud();
 }
-function gesture(){sfx.unlock();}
+function gesture(){if(modal!=='cloud') sfx.unlock();}
 document.addEventListener('pointerdown',gesture,{capture:true});
 document.addEventListener('keydown',gesture,{capture:true});
 buttons.forEach((btn,i)=>{
@@ -161,26 +197,39 @@ buttons.forEach((btn,i)=>{
   });
   btn.addEventListener('click',e=>{if(e.detail===0) useSkill(i);});
 });
-pad.addEventListener('pointerdown',e=>{
+function startPad(e,pt,target=null){
   if(!ready || modal || game.cleared || padPointer!==null || e.button!==0) return;
   e.preventDefault();
   padPointer=e.pointerId;
   pad.setPointerCapture(padPointer);
   pad.classList.add('held');
   stick.radius=pad.offsetWidth/2;
-  stick.originX=pad.offsetLeft+stick.radius;
-  stick.originY=pad.offsetTop+pad.offsetHeight/2;
-  steer(pos(e));
-});
+  stick.homeX=pad.offsetLeft+stick.radius;
+  stick.homeY=pad.offsetTop+pad.offsetHeight/2;
+  stick.floating=e.pointerType==='touch' || e.pointerType==='pen';
+  stick.tapTarget=target;
+  if(stick.floating) movePad(pt.x,pt.y);
+  else movePad(stick.homeX,stick.homeY);
+  steer(pt);
+}
+pad.addEventListener('pointerdown',e=>startPad(e,pos(e)));
 document.addEventListener('pointermove',e=>{if(e.pointerId===padPointer) steer(pos(e));});
 for(const type of ['pointerup','pointercancel','lostpointercapture']) document.addEventListener(type,e=>{
-  if(e.pointerId===padPointer) resetPad();
+  if(e.pointerId===padPointer){
+    const target=stick.tapTarget;
+    resetPad();
+    if(type==='pointerup' && target && !modal && !game.cleared && liveTargets().includes(target)){
+      manualMove();input.focus=target;useSkill(0);
+    }
+  }
   if(e.pointerId===attackPointer){input.hold=false;attackPointer=null;}
 });
 canvas.addEventListener('pointerdown',e=>{
   if(!ready || game.cleared || modal || e.button!==0) return;
-  const {x,y}=pos(e);
+  const pt=pos(e),{x,y}=pt;
   const target=liveTargets().find(s=>targetContains(s,x,y));
+  // 左半屏轻触怪物仍可追击，真正拖动后只操纵摇杆。
+  if((e.pointerType==='touch' || e.pointerType==='pen') && x<=W/2) return startPad(e,pt,target);
   if(!target) return;
   manualMove();
   input.focus=target;useSkill(0);
@@ -190,7 +239,7 @@ window.addEventListener('keydown',e=>{
   if(!ready || e.ctrlKey || e.metaKey || e.altKey) return;
   const key=e.code;
   if(key==='Escape'){ if(!e.repeat) modal?closePanel():openPanel('pause');return; }
-  if(modal==='cloud') return;
+  if(modal==='cloud' || modal==='create' || inLobby) return;
   if(key==='KeyB' || key==='KeyC'){
     if(e.repeat) return;
     return modal==='codex'?closePanel():openPanel('codex');
@@ -212,7 +261,7 @@ window.addEventListener('keyup',e=>input.keys.delete(e.code));
 window.addEventListener('blur',clearInput);
 document.addEventListener('visibilitychange',()=>{ clearInput();sfx.pause(document.hidden); });
 window.addEventListener('resize',resize);
-root.addEventListener('contextmenu',e=>e.preventDefault());
+root.addEventListener('contextmenu',e=>{if(!e.target.matches('input')) e.preventDefault();});
 root.addEventListener('click',e=>{
   const btn=e.target.closest('[data-act]');
   if(btn && ready){btn.blur();sfx.play('click');dispatchAction(btn.dataset.act,btn);}
@@ -240,9 +289,11 @@ async function startGame(){
   newBattle();
   draw();
   ready=true;$('#loading').hidden=true;
+  openPanel('start');
   requestAnimationFrame(loop);
   if(!writable) notice('浏览器未开启本地存储，当前进度仅本次有效');
   cloud.start();
+  preloadExtras();
 }
 $('#retry').addEventListener('click',startGame);
 startGame();

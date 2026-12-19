@@ -114,6 +114,16 @@
       voice(fx, 'triangle', t, 915, 510, .075, .105, .002);
       voice(fx, 'bandpass', t, 2800, 1600, .045, .095, .001);
     },
+    cast(t) {
+      voice(fx,'sine',t,570,1440,.125,.145,.009);
+      voice(fx,'bandpass',t,1350,450,.2,.24,.016,.72);
+      voice(fx,'sine',t+.03,1890,1510,.26,.062,.004);
+    },
+    gunshot(t) {
+      voice(fx,'bandpass',t,5200,360,.105,.42,.001,.62);
+      voice(fx,'triangle',t,235,48,.13,.32,.002);
+      voice(fx,'sine',t+.055,1850,1150,.14,.045,.003);
+    },
     slash(t) {
       sweep(t);
       const f = 1420 + Math.random() * 320;

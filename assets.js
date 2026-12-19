@@ -1,8 +1,9 @@
 'use strict';
 // 图集在页面内按需缓存。浏览器禁用存储时仍可正常联网游玩。
+const bundledArt=location.protocol==='file:' || location.hostname==='appassets.androidplatform.net';
 const artCache=(async()=>{
   try{
-    if(location.protocol!=='file:' && 'caches' in window) return await caches.open('rift85-art-1');
+    if(!bundledArt && 'caches' in window) return await caches.open('rift85-art-1');
   }catch{}
   return null;
 })();
@@ -35,7 +36,7 @@ async function decodeArt(name,onProgress){
     catch(err){ if(blob) URL.revokeObjectURL(img.src); throw err; }
     return img;
   }
-  if(location.protocol==='file:') return decode();
+  if(bundledArt) return decode();
   if(saved){
     try{ return await decode(saved); }
     catch{ cache.delete(url).catch(()=>{}); }
@@ -50,9 +51,20 @@ function loadArt(name,onProgress=()=>{}){
   if(art[name]) return Promise.resolve(art[name]);
   if(!pendingArt.has(name)){
     const pending=decodeArt(name,onProgress).then(img=>{
-      art[name]=img;
-      if(name==='icons'||name==='gear') document.documentElement.style.setProperty('--'+name,'url("'+img.src+'")');
-      return img;
+      const frames={gunner:5,dragon:2,duelist:1,mage:2};
+      if(frames[name]){
+        // 透明边缘预乘一次，避免角色切帧时叠出底色方框。
+        const sheet=document.createElement('canvas');
+        sheet.width=img.width;sheet.height=img.height;
+        const c=sheet.getContext('2d');
+        c.drawImage(img,0,0);c.globalCompositeOperation='destination-in';
+        for(let i=0;i<frames[name];i++) c.drawImage(img,0,0);
+        art[name]=sheet;
+      }else art[name]=img;
+      if(['icons','gear','arsenal','grimoire','title','lobby'].includes(name)||name.startsWith('suits')){
+        document.documentElement.style.setProperty('--'+name,'url("'+img.src+'")');
+      }
+      return art[name];
     }).finally(()=>pendingArt.delete(name));
     pendingArt.set(name,pending);
   }
@@ -66,12 +78,34 @@ function loadScene(mode){
   // 切关与连刷不等待高清背景，下载完成的下一帧自动替换预览。
   const name=scenes[mode];
   if(!art[name]) loadArt(name).catch(()=>{});
+  const boss=[null,null,'duelist','dragon'][mode];
+  if(boss) loadArt(boss).catch(()=>{});
+  if(profile.heroId!=='blade') loadHero(profile.heroId).catch(()=>{});
 }
-window.addEventListener('online',()=>{if(game) loadScene(game.mode);});
+function loadHero(id){
+  return Promise.all([id,id==='mage'?'grimoire':'arsenal'].map(name=>loadArt(name)));
+}
+function preloadExtras(){
+  // 首屏就绪后再缓存备用角色和各套装，避免堵住启动所需的资源。
+  const names=['lobby','arsenal','gunner','mage','grimoire','duelist','dragon',...Array.from({length:5},(_,i)=>'suits'+i)];
+  async function worker(){
+    while(names.length) await loadArt(names.shift()).catch(()=>{});
+  }
+  worker();worker();
+}
+window.addEventListener('online',()=>{
+  if(!game) return;
+  loadScene(game.mode);
+  loadArt('title').catch(()=>{});
+  preloadExtras();
+});
 
 async function prepareArt(){
   const mode=playableMode(profile.mode),scene=scenes[mode];
   const required=['hero','runner','foes','strike','icons','gear',scene];
+  if(profile.heroId==='gunner') required.push('gunner','arsenal');
+  if(profile.heroId==='mage') required.push('mage','grimoire');
+  loadArt('title').catch(()=>{});
   const fractions=required.map(()=>0);
   function report(i,value){
     fractions[i]=value;
@@ -103,7 +137,7 @@ async function prepareArt(){
 }
 
 // 独立缓存启动文件，不让首次加载依赖服务工作线程的安装。
-if('serviceWorker' in navigator && location.protocol!=='file:'){
+if(!bundledArt && 'serviceWorker' in navigator){
   window.addEventListener('load',()=>{
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
   },{once:true});

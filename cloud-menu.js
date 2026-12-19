@@ -2,8 +2,10 @@
 let authPending=false;
 function saveSummary(label,data){
   const count=Object.keys(data.book).length;
-  return `<div class="saveSummary"><h3>${label}</h3><strong>${number(data.runs)} 轮通关</strong>
-    <div>金币 ${number(data.gold)}　·　魔晶 ${number(data.shards)}　·　图鉴 ${count} / ${library.length}</div></div>`;
+  const hero=heroes[data.heroId??'blade'];
+  return `<div class="saveSummary"><h3>${label} · ${data.heroName??hero.name}（${1+Object.keys(data.reserves??{}).length} 角色）</h3><strong>${number(data.runs)} 轮通关</strong>
+    <div>金币 ${number(data.gold)}　·　魔晶 ${number(data.shards)}　·　图鉴 ${count} / ${library.length}</div>
+    <div>星锻石 ${number(data.stones??0)}　·　武器 ${data.weaponId==null?'自动穿戴':hero.weapons[data.weaponId-168]??items[data.weaponId].name}</div></div>`;
 }
 function cloudPage(){
   const a=cloud.account,remote=a?.conflict;
@@ -39,7 +41,8 @@ function cloudPage(){
     <div class="cloudGrid"><div>${local}${account}</div><div>${body}</div></div>
     <div class="saveStatus" role="status"></div><div class="saveHint">${actions}</div>
     <p class="muted">保留装备、天赋、货币和通关记录。切换存档会重开本轮，未结算的战斗不保存。</p>
-    <footer>${button('export','导出存档')}${more}${button('pause','返回设置')}${button('close','返回游戏',true)}</footer>
+    <footer>${button('export','导出存档')}${more}${inLobby?button('close','返回首页')+
+      (a?.local && !remote?button('heroes','选择角色',true):''):button('pause','返回设置')+button('close','返回游戏',true)}</footer>
     </div>`;
 }
 function cloudFeedback(msg){
@@ -71,6 +74,11 @@ function bindCloudPage(){
   });
 }
 function exportProfile(){
+  // Android WebView 由宿主调起系统文件选择器，导出内容与网页版一致。
+  if(phoneApp){
+    window.prompt('rift85-export',JSON.stringify(profile));
+    return;
+  }
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([JSON.stringify(profile)],{type:'application/json'}));
   link.download='rift85-'+profile.runs+'-'+Date.now()+'.json';

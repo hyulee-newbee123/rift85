@@ -10,15 +10,31 @@ async function run(){
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
   const {url,close}=await startMock();
   const errors=[];
+  const started=p=>p.waitForFunction(()=>typeof ready!=='undefined' && ready && modal==='start');
+  async function enterHero(p,slot='s1',job,name){
+    await p.click('#modal [data-act=heroes]');
+    if(job){
+      await p.click('[data-act=createRole][data-slot="'+slot+'"]');
+      await p.click('.heroCard[data-hero="'+job+'"]');
+      await p.fill('#roleName',name);
+      await p.click('[data-act=confirmRole]');
+    }else await p.click('.roleSlot[data-slot="'+slot+'"]');
+    await p.click('[data-act=enterHero]');
+    await p.waitForFunction(slot=>!inLobby && !modal && profile.slotId===slot,slot);
+  }
   async function page(mobile=false,address=url){
     const p=await browser.newPage(mobile?{viewport:{width:844,height:390},isMobile:true,hasTouch:true}:{viewport:{width:1366,height:768}});
     p.setDefaultTimeout(8000);
+    if(address.startsWith('file:')) await p.context().setOffline(true);
     p.on('pageerror',error=>{errors.push(String(error));console.error(error);});
     p.on('dialog',d=>d.accept());
     await p.goto(address);
-    await p.waitForFunction(()=>typeof ready!=='undefined' && ready);
-    await p.click('#pause');
-    await p.click('.pause [data-act="cloud"]');
+    await started(p);
+    if(address.startsWith('file:')){
+      await enterHero(p);
+      await p.click('#pause');
+      await p.click('.pause [data-act=cloud]');
+    }else await p.click('.start [data-act=cloud]');
     return p;
   }
   async function shot(p,name){
@@ -31,6 +47,12 @@ async function run(){
     await p.waitForFunction(()=>cloud.account && !cloud.account.busy && (cloud.account.local || cloud.account.conflict));
   }
   const synced=(p,rev)=>p.waitForFunction(rev=>cloud.account?.local?.revision===rev && !cloud.account.local.dirty && !cloud.account.busy,rev);
+  async function syncedAfter(p,rev){
+    // 创建和出战可能合并上传，也可能分别上传，确认最后保存的是出战角色。
+    await p.waitForFunction(rev=>cloud.account?.local?.revision>rev && !cloud.account.local.dirty &&
+      !cloud.account.busy && cloud.account.local.profile.slotId===profile.slotId,rev);
+    return p.evaluate(()=>cloud.account.local.revision);
+  }
   const collectOne=p=>p.evaluate(()=>collect({event:'',mode:0,maxCombo:32,talents:profile.talents,drops:[{id:0,q:2},{id:174,q:0}]}));
   const runs=p=>p.evaluate(()=>profile.runs);
   try{
@@ -41,9 +63,9 @@ async function run(){
     assert.equal(await file.evaluate(()=>cloud.available===cloud.enabled),true);
     await collectOne(file);
     await file.reload();
-    await file.waitForFunction(()=>ready);
+    await started(file);
     assert.equal(await runs(file),1);
-    await file.click('#cloudSave');
+    await file.click('.start [data-act=cloud]');
     const [download]=await Promise.all([file.waitForEvent('download'),file.click('[data-act=export]')]);
     const backup=await fs.readFile(await download.path());
     const data=JSON.parse(backup);
@@ -51,6 +73,41 @@ async function run(){
     assert.equal(data.book[0],2);
     await file.close();
     console.log('通过：file 离线模式、游客自动保存、刷新与导出');
+    // 旧档缺少角色栏和锻造字段。两端进度相同时应直接登录。
+    const legacy={...data};
+    delete legacy.stones;
+    delete legacy.weaponId;
+    delete legacy.slotId;
+    delete legacy.heroId;
+    delete legacy.heroName;
+    delete legacy.reserves;
+    const old=await page();
+    await old.setInputFiles('#saveFile',{name:'old.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacy))});
+    await old.waitForFunction(()=>profile.runs===1);
+    assert.deepEqual(await old.evaluate(()=>[profile.stones,profile.weaponId,profile.slotId,profile.heroId,profile.heroName,profile.reserves]),
+      [0,null,'s1','blade','烬刃',{}]);
+    await old.route('**/rest/v1/rpc/rift85_read',route=>route.fulfill({json:{revision:1,profile:legacy,updated_at:null}}));
+    await login(old,'legacy@example.com');
+    assert.equal(await old.evaluate(()=>!!cloud.account.conflict),false);
+    await synced(old,1);
+    assert.equal(await old.evaluate(()=>validProfile({...profile,weaponId:173})),true);
+    assert.equal(await old.evaluate(()=>validProfile({...profile,dropCounts:{168:[2,1,0,0,0]}})),true);
+    assert.equal(await old.evaluate(()=>[-1,1.5,'1',null,Number.MAX_SAFE_INTEGER+1].some(stones=>validProfile({...profile,stones}))),false);
+    assert.equal(await old.evaluate(()=>[0,168,174,'173'].some(weaponId=>validProfile({...profile,weaponId}))),false);
+    assert.equal(await old.evaluate(()=>{
+      const h=newHero('gunner','流星一号'),missing={...h};
+      delete missing.weaponId;
+      const invalid=[null,[],{s1:h},{s6:h},{s2:missing},{s2:h,s3:h},{s2:{...h,heroName:'烬刃'}},
+        {s2:{...h,stones:3}},{s2:{...h,weaponId:168}},{s2:{...h,mode:99}},{s2:{...h,heroId:'wrong'}},
+        {s2:{...h,talents:[8,0,0]}},{s2:{...h,dropCounts:{168:[0,0,0,0,1]}}}];
+      return invalid.some(reserves=>validProfile({...profile,reserves})) ||
+        [null,'s6','blade',0].some(slotId=>validProfile({...profile,slotId})) ||
+        [null,'',' ','<b>','角色'.repeat(20)].some(heroName=>
+          validProfile({...profile,heroName}) || validProfile({...profile,reserves:{s2:{...h,heroName}}})) ||
+        [null,'wrong','constructor',['blade']].some(heroId=>validProfile({...profile,heroId}));
+    }),false);
+    await old.close();
+    console.log('通过：旧档导入与登录、历史掉落兼容、材料和武器校验');
     const a=await page();
     await shot(a,'login');
     const upload=buffer=>a.setInputFiles('#saveFile',{name:'save.json',mimeType:'application/json',buffer});
@@ -70,19 +127,19 @@ async function run(){
     await shot(b,'mobile');
     await login(b);
     await synced(b,1);
-    assert.equal(await b.innerText('#cloudSave span'),'已同步');
+    assert.equal(await b.innerText('.saveStatus'),'已同步');
     await shot(b,'synced');
     assert.equal(await runs(b),1);
     assert.equal(await b.evaluate(()=>profile.dropCounts[0][2]),1);
     assert.equal(await b.evaluate(()=>profile.gold),data.gold);
     console.log('通过：备份校验、注册提示、键盘输入、游客迁移和新设备读档');
-    await a.click('.cloud [data-act=close]');
+    await enterHero(a);
     await a.click('nav [data-act=talent]');
     await a.click('[data-act=upgradeRate][data-q="1"]');
     await synced(a,2);
     await collectOne(b);
     await b.waitForFunction(()=>cloud.account.conflict?.revision===2 && !cloud.account.busy);
-    assert.equal(await b.innerText('#cloudSave span'),'选档');
+    assert.equal(await b.textContent('#cloudSave span'),'选档');
     await shot(b,'conflict');
     assert.equal(await runs(b),2);
     await b.click('[data-act=useRemote]');
@@ -101,8 +158,10 @@ async function run(){
     await a.waitForFunction(()=>cloud.account?.local?.dirty===true);
     await a.waitForFunction(()=>cloud.message.includes('连接失败'));
     await a.reload();
-    await a.waitForFunction(()=>ready && cloud.account?.local?.dirty===true);
+    await started(a);
+    await a.waitForFunction(()=>cloud.account?.local?.dirty===true);
     assert.equal(await runs(a),3);
+    await enterHero(a);
     await a.context().setOffline(false);
     await a.waitForFunction(()=>!cloud.account.busy);
     await a.evaluate(()=>cloud.sync());
@@ -112,9 +171,9 @@ async function run(){
     await synced(b,5);
     assert.equal(await runs(b),3);
     await b.reload();
-    await b.waitForFunction(()=>ready);
+    await started(b);
     await synced(b,5);
-    await b.click('#cloudSave');
+    await b.click('.start [data-act=cloud]');
     await b.click('[data-act=logout]');
     await b.waitForSelector('#cloudAuth');
     assert.equal(await runs(b),0);
@@ -141,9 +200,107 @@ async function run(){
     await a.click('[data-act=sync]');
     await synced(a,6);
     assert.equal(await runs(a),1);
+    await a.evaluate(()=>{
+      // 逐轮结算同一套装的 11 个超凡部位，另行锻造武器。
+      activateSet(0);
+      for(const {id} of groups[0]){
+        collect({event:'',mode:0,maxCombo:5,talents:profile.talents,drops:[{id,q:4},{id:174,q:0}]});
+      }
+      profile.book[168]=3;
+      profile.dropCounts[168]=[0,0,0,1,0];
+      profile.stones=31;
+      profile.mode=3;
+      setWeapon(168);
+      forgeWeapon(168);
+      save();
+    });
+    await synced(a,7);
+    await b.click('[data-act=sync]');
+    await synced(b,7);
+    assert.equal(await b.evaluate(()=>profile.mode),3);
+    assert.deepEqual(await b.evaluate(()=>groups[0].map(it=>[
+      it.slot,canDropQuality(it,4),profile.gear[it.slot]===it.id,tier(it.id),dropCount(it.id,4)
+    ])),Array.from({length:11},(_,i)=>[i+1,true,true,4,1]));
+    assert.equal(await b.evaluate(()=>groups[weaponGroup].some(it=>canDropQuality(it,4))),false);
+    assert.deepEqual(await b.evaluate(()=>[profile.stones,profile.weaponId,profile.gear[0],tier(168),profile.dropCounts[168]]),
+      [7,168,168,4,[0,0,0,1,0]]);
+    assert.equal(await b.evaluate(()=>validProfile({...profile,dropCounts:{168:[0,0,0,1,1]}})),false);
+    console.log('通过：跨设备同步 11 个超凡套装部位与掉落次数，锻造超凡武器不计入掉落');
+    // 同一编号在两位角色上可拥有不同品质。切换只交换角色进度，货币和设置仍然共享。
+    const blade=await b.evaluate(()=>Object.fromEntries(heroKeys.map(k=>[k,profile[k]])));
+    await enterHero(b,'s2','gunner','流星一号');
+    let revision=await syncedAfter(b,7);
+    assert.deepEqual(await b.evaluate(()=>[profile.runs,tier(168),profile.mode,profile.stones]),[0,-1,0,7]);
+    await b.evaluate(()=>{
+      profile.talents[0]=2;
+      profile.rateLevels[1]=3;
+      profile.music=true;
+      collect({event:'',mode:0,maxCombo:15,talents:profile.talents,drops:[{id:168,q:1},{id:174,q:0}]});
+      setWeapon(168);
+      forgeWeapon(168);
+      save();
+    });
+    revision=await syncedAfter(b,revision);
+    await b.click('#cloudSave');
+    await a.evaluate(()=>{openPanel('codex');showPotential();});
+    assert.equal(await a.evaluate(()=>historyLayer.isConnected),true);
+    await a.evaluate(()=>cloud.sync());
+    await synced(a,revision);
+    assert.equal(await a.evaluate(()=>historyLayer.isConnected || dialog.inert),false);
+    assert.deepEqual(await a.evaluate(()=>[profile.slotId,profile.heroId,profile.heroName,profile.stones,tier(168),profile.talents[0],profile.rateLevels[1]]),
+      ['s2','gunner','流星一号',1,2,2,3]);
+    assert.deepEqual(await a.evaluate(()=>profile.reserves.s1),blade);
+    const gunner=await a.evaluate(()=>Object.fromEntries(heroKeys.map(k=>[k,profile[k]])));
+    const shared=p=>p.evaluate(()=>[profile.gold,profile.shards,profile.stones,profile.music]);
+    const wallet=await shared(b);
+    await a.click('.codex [data-act=close]');
+    await a.click('#pause');
+    await enterHero(a);
+    revision=await syncedAfter(a,revision);
+    await a.click('#cloudSave');
+    await b.click('[data-act=sync]');
+    await synced(b,revision);
+    assert.equal(await b.evaluate(()=>profile.heroId),'blade');
+    assert.deepEqual(await b.evaluate(()=>Object.fromEntries(heroKeys.map(k=>[k,profile[k]]))),blade);
+    assert.deepEqual(await b.evaluate(()=>profile.reserves),{s2:gunner});
+    assert.deepEqual(await shared(b),wallet);
+    // 同职业新角色只带默认通用装备，满五人后拒绝创建或导入第六人。
+    await b.click('.cloud header [data-act=close]');
+    await b.click('#pause');
+    await enterHero(b,'s3','blade','剑雨');
+    revision=await syncedAfter(b,revision);
+    assert.deepEqual(await b.evaluate(()=>[profile.heroName,profile.runs,tier(168),profile.weaponId]),['剑雨',0,-1,null]);
+    assert.deepEqual(await b.evaluate(()=>{
+      const added=[createHero('blade','剑雨'),createHero('mage','星雨'),createHero('gunner','夜雨'),createHero('blade','满员')];
+      collect({event:'',mode:0,maxCombo:3,talents:profile.talents,drops:[{id:168,q:1},{id:174,q:0}]});
+      return added;
+    }),[null,'s4','s5',null]);
+    revision=await syncedAfter(b,revision);
+    await a.click('[data-act=sync]');
+    await synced(a,revision);
+    assert.deepEqual(await a.evaluate(()=>[profile.slotId,profile.heroId,profile.heroName,tier(168)]),['s3','blade','剑雨',1]);
+    assert.deepEqual(await a.evaluate(()=>profile.reserves.s1),blade);
+    assert.deepEqual(await a.evaluate(()=>profile.reserves.s2),gunner);
+    assert.equal(await a.evaluate(()=>profile.reserves.s4.heroId),'mage');
+    assert.equal(await a.evaluate(()=>validProfile({...profile,reserves:{...profile.reserves,s6:newHero('blade','满员')}})),false);
+    assert.deepEqual(await a.evaluate(()=>profile),await b.evaluate(()=>profile));
+    // jsonb 返回的备用角色可能与本地字段顺序不同，不应弹出选档。
+    const both=await b.evaluate(()=>profile);
+    const c=await page();
+    await c.setInputFiles('#saveFile',{name:'both.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(both))});
+    await c.waitForFunction(()=>profile.slotId==='s3' && profile.reserves.s2!=null);
+    both.reserves.s2=Object.fromEntries(Object.entries(gunner).reverse());
+    both.reserves=Object.fromEntries(Object.entries(both.reserves).reverse());
+    await c.route('**/rest/v1/rpc/rift85_read',route=>route.fulfill({json:{revision,profile:both,updated_at:null}}));
+    await login(c,'reordered@example.com');
+    assert.equal(await c.evaluate(()=>!!cloud.account.conflict),false);
+    await synced(c,revision);
+    await c.close();
+    console.log('通过：同职业多角色独立进度、共享资源、五人上限、双向同步、详情关闭和键序兼容');
     await a.click('[data-act=logout]');
     await a.waitForSelector('#cloudAuth');
     assert.equal(await runs(a),1);
+    assert.deepEqual(await a.evaluate(()=>[profile.stones,profile.weaponId,tier(168)]),[0,null,-1]);
     assert.deepEqual(errors,[]);
     console.log('通过：离线暂存与联网补传、刷新、账号隔离以及退出恢复游客档');
   }finally{

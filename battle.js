@@ -8,12 +8,34 @@ const skills=[
   ['天陨裁决',42,12,1400,1.12,[.48,.59,.69],3.1],
   ['瞬步',0,1.85,0,.29,[],0]
 ];
+// 远程职业共用技能消耗、冷却和施放时长，伤害在弹道到达时结算。
+const gunActions=[
+  ['速射',[.055],'#ffd474'],
+  ['贯穿弹',[.08,.23],'#71efff'],
+  ['双枪乱射',[.07,.2,.33,.46,.59],'#ff8954'],
+  ['天火轰炸',[.22,.39,.56],'#ffb443']
+];
+const magicActions=[
+  ['魔力弹',[.08],'#dcb1ff','orb'],
+  ['冰晶枪',[.09,.225],'#85f3ff','ice'],
+  ['星环阵',[.06,.19,.32,.45,.58],'#ffaceb','star'],
+  ['月陨',[.2,.37,.54],'#c6aaff','moon'],
+  ['瞬移']
+];
+function rangedActions(){
+  return profile.heroId==='gunner'?gunActions:profile.heroId==='mage'?magicActions:null;
+}
+function skillName(i){
+  return rangedActions()?.[i]?.[0]??skills[i][0];
+}
+const hitHeights=[154,70,165,141];
 const foeHeights=[295,122,100,278];
-// 对应三座深渊。月蚀圣庭击破魔晶即可通关。
+// 月蚀圣庭击破魔晶即可通关，其余深渊各有一位领主。
 const bossProfiles=[
   null,
-  {name:routes[1][2],hp:90500,damage:4800,speed:206,recovery:1.27,strikeDelay:.77,heavyDelay:1.07,heavyEvery:3},
-  {name:routes[2][2],hp:155000,damage:6600,speed:236,recovery:.94,strikeDelay:.67,heavyDelay:.94,heavyEvery:2}
+  {name:routes[1][2],hp:135000,damage:4800,speed:206,recovery:1.27,strikeDelay:.77,heavyDelay:1.07,heavyEvery:3},
+  {name:routes[2][2],hp:345000,damage:6600,speed:236,recovery:.94,strikeDelay:.67,heavyDelay:.94,heavyEvery:2},
+  {name:routes[3][2],hp:525000,damage:9400,speed:255,recovery:.87,strikeDelay:.62,heavyDelay:.86,heavyEvery:2}
 ];
 const input={keys:new Set(),stick:[0,0],hold:false,queue:null,focus:null};
 let W=1440,H=810,scale=1,portrait=false,time=0,game,modal='',auto=false,ready=false;
@@ -30,14 +52,16 @@ function newBattle(mode=profile.mode){
   const actual=playableMode(mode),resupply=mode!==actual;
   mode=actual;
   loadScene(mode);
-  const y=courtY(),stat=buildStats(),hard=[1,1.38,1.7][mode];
-  const player={x:W*.265,y,face:1,hp:stat.hp,mp:100,cd:[0,0,0,0,0],attack:null,stride:0,vx:0,vy:0,pace:0,
+  const y=courtY(),stat=buildStats(),hard=[1,1.38,1.7,2.2][mode];
+  // 固定远程职业初始射距，避免宽屏玩家白赚领主赶路的输出时间。
+  const coreX=W*.635,startX=rangedActions()?coreX-550:W*.265;
+  const player={x:startX,y,face:1,hp:stat.hp,mp:100,cd:[0,0,0,0,0],attack:null,stride:0,vx:0,vy:0,pace:0,
     chain:0,run:false,stun:0,inv:0,last:-2,frame:0,lift:0};
-  const core=enemy(0,W*.635,y-6,Math.round(18700*hard));
+  const core=enemy(0,coreX,y-6,Math.round(18700*hard));
   const enemies=[enemy(1,W*.461,y+15,Math.round(14400*hard)),
     enemy(2,W*.479,y-46,Math.round(11700*hard)),enemy(1,W*.779,y-39,Math.round(14800*hard))];
   game={mode,player,stat,core,enemies,
-    stage:'guard',active:false,event:'',elapsed:0,combo:0,streak:0,maxCombo:0,fx:[],
+    stage:'guard',active:false,event:'',elapsed:0,combo:0,streak:0,maxCombo:0,fx:[],shots:[],
     shake:0,freeze:0,white:0,red:0,transition:0,cleared:0,quality:-1,drops:[],repeatTime:4,grace:0};
   $('#result').hidden=true;
   $('#game').classList.remove('finished');
@@ -102,7 +126,8 @@ function endFight(win){
   b.transition=0;
   b.player.attack=null;
   b.player.lift=0;
-  b.player.frame=win?0:8;
+  b.player.frame=win?0:rangedActions()?3:8;
+  b.shots.length=0;
   b.player.run=false;
   b.combo=0;
   clearInput();
@@ -153,12 +178,14 @@ function hit(e,k,multi){
   if(f[9]) damage*=1.16;
   if(f[10] && !k) p.cd=p.cd.map(c=>Math.max(0,c-.3));
   if(f[11] && !k) damage*=1.35;
+  if(b.mode===3 && e.type===3) damage*=1-stats.throneGuard/100;
+  damage*=1+stats.finalDamage/100;
   if(f[13]) p.hp=Math.min(stats.hp,p.hp+stats.hp*.01);
   e.hp=Math.max(0,e.hp-Math.round(damage));
   b.maxCombo=Math.max(b.maxCombo,++b.combo);
   b.streak=2.3;
   const color=['#ff9d46','#6bdfff','#ff3e50','#ffdc70'][k];
-  const y=e.y-[154,70,165,141][e.type];
+  const y=e.y-hitHeights[e.type];
   sparks(e.x,y,color,crit?18:10);
   emit('burst',e.x,y,.21,{color,r:crit?141:93,angle:Math.random()*Math.PI});
   emit('text',e.x+roll(86)-43,y-46-(b.combo%3)*23,.78,{text:number(damage),crit,dx:roll(81)-40});
@@ -190,7 +217,7 @@ function hurt(e){
   p.hp=Math.max(0,p.hp-dmg);
   p.inv=.48;
   b.red=.35;
-  if(!p.attack){ stopRun(p);p.stun=.15; p.frame=8; }
+  if(!p.attack){ stopRun(p);p.stun=.15; p.frame=rangedActions()?3:8; }
   sfx.play('hurt');
   impact(8);
   sparks(p.x,p.y-94,'#ff535e');
@@ -278,27 +305,126 @@ function tickEnemy(e,dt){
 }
 function cast(k,target,dx,dy){
   const b=game,p=b.player,sk=skills[k];
-  stopRun(p);
+  const ranged=k!==4 && rangedActions();
+  if(!ranged || k!==0) stopRun(p);
   if(k!==4 && target) p.face=Math.sign(target.x-p.x)||p.face;
   if(k===0) p.chain=b.elapsed-p.last<.85?(p.chain+1)%3:0;
   p.last=b.elapsed;
   p.attack={k,t:0,next:0,sx:p.x,sy:p.y,dx:dx||(!dy?p.face:0),dy,tx:target?.x??p.x+p.face*160,ty:target?.y??p.y};
+  if(ranged) p.attack.aim=target;
   p.mp-=sk[1];
   p.cd[k]=sk[2]*(b.stat.effects[0]?.82:1);
   if(k===3 || k===4 || k===1) p.inv=Math.max(p.inv,sk[4]+.085);
   if(k===3) b.white=.18;
-  sfx.play(['slash','dash','spin','ultimate','dash'][k]);
+  if(!ranged || k===3) sfx.play(['slash','dash','spin','ultimate','dash'][k]);
 }
-function perform(a,dt){
+function fireRound(target,k,index,action){
+  const b=game,p=b.player,face=Math.sign(target.x-p.x)||p.face;
+  const tx=target.x,ty=target.y-hitHeights[target.type];
+  const type=action[3]??(k===3?'shell':'bullet'),color=action[2];
+  let x,y,dur;
+  if(type==='star'){
+    // 五芒星按隔点顺序收束到怪物身上。
+    const angle=TAU*index*2/5-Math.PI/2;
+    x=tx+Math.cos(angle)*195;y=ty+Math.sin(angle)*140;dur=.18;
+    if(index===0) emit('ring',target.x,target.y,.76,{color,r:195});
+  }else if(k===3){
+    x=type==='moon'?tx+(index-1)*85:tx+(index-1)*155-face*70;
+    y=ty-610;dur=type==='moon'?.3:.25;
+  }else if(type==='bullet'){
+    x=p.x+face*(k===1?117:k===2?100:110);
+    y=p.y-(k===1?117:k===2?170:181);
+    dur=clamp(Math.hypot(tx-x,ty-y)/(k===1?6100:4700),.058,.19);
+  }else{
+    x=p.x+face*90;y=p.y-145;
+    dur=clamp(Math.hypot(tx-x,ty-y)/(k===1?6500:3700),.075,.22);
+  }
+  const shot={type,x,y,tx,ty,t:0,dur,k,index,face,color,
+    target,stage:b.stage,power:skills[k][6]*(k===0 && p.chain===2?1.55:1)};
+  b.shots.push(shot);
+  b.fx.push(shot);
+}
+function tickShots(){
+  const b=game;
+  // 发射后独立飞行，闪避不吞子弹，切换阶段后旧弹不会伤害新目标。
+  for(let i=0;i<b.shots.length;){
+    const shot=b.shots[i],target=shot.target;
+    if(target.hp>0){
+      shot.tx=target.x;
+      shot.ty=target.y-hitHeights[target.type];
+    }
+    if(shot.t<shot.dur){ i++;continue; }
+    b.shots.splice(i,1);
+    if(target.hp<=0 || b.stage!==shot.stage) continue;
+    if(shot.k===3){
+      emit('ring',target.x,target.y,.42,{color:shot.color,r:200});
+      if(!shot.index) b.white=.42;
+    }
+    hit(target,shot.k,shot.power);
+    if(shot.type==='ice' && (target.type===1 || target.type===2) && target.hp>0){
+      target.stun=.7;
+      target.push=0;
+      emit('ring',target.x,target.y,.5,{color:shot.color,r:111});
+    }
+  }
+}
+function performRanged(a,dt,dx,dy){
+  const p=game.player,k=a.k,action=rangedActions()[k],times=action[1];
+  const magic=profile.heroId==='mage';
+  // 远程普攻可以边走边打，始终朝向锁定目标。
+  if(k===0){
+    if(auto && a.aim.attack && Math.abs(a.aim.x-p.x)<325) dx=-p.face;
+    drive(p,dx*315,dy*176,dt);
+  }
+  if(a.aim.hp<=0 && !a.interrupted) a.aim=closest();
+  if(a.aim) p.face=Math.sign(a.aim.x-p.x)||p.face;
+  if(!a.interrupted && a.aim && a.next<times.length && a.t>=times[a.next]){
+    const index=a.next++;
+    if(magic){ if(!index) sfx.play('cast'); }
+    else if(k!==3) sfx.play('gunshot');
+    if(!k) fireRound(a.aim,k,index,action);
+    else for(const e of liveTargets()){
+      // 冰晶枪在目标附近分裂，贯穿弹只覆盖射击方向上同排的怪物。
+      if(k===1 && e!==a.aim){
+        if(magic?Math.hypot(e.x-a.aim.x,e.y-a.aim.y)>640:
+          (e.x-p.x)*p.face<0 || Math.abs(e.y-a.aim.y)>105) continue;
+      }
+      fireRound(e,k,index,action);
+    }
+  }
+  if(magic){
+    p.frame=[1,2,4,5][k];
+    if(k===2 || k===3) p.lift=Math.sin(a.t/skills[k][4]*Math.PI)*(k===2?16:42);
+    return;
+  }
+  const since=a.next?a.t-times[a.next-1]:-1,recoil=since>=.035 && since<.105;
+  p.frame=k===3?5:recoil?4:k===2?2:k===1?3:1;
+}
+function perform(a,dt,dx=0,dy=0){
   const b=game,p=b.player,k=a.k,sk=skills[k],f=p.face;
   a.t+=dt;
   const t=clamp(a.t/sk[4],0,1),v=1-(1-t)**3;
   p.lift=0;
+  if(a.aim){
+    performRanged(a,dt,dx,dy);
+    if(t>=1){p.attack=null;p.frame=0;p.lift=0;}
+    return;
+  }
   if(k===0){
     p.frame=t<.28?3:t<.7?[4,5,6][p.chain]:[5,6,4][p.chain];
     p.x=a.sx+f*Math.min(30,Math.max(0,Math.abs(a.tx-a.sx)-90))*v;
+  }else if(k===4 && profile.heroId==='mage'){
+    p.frame=3;
+    if(!a.blinked && t>=.25){
+      a.blinked=true;
+      emit('echo',p.x,p.y,.22,{face:f,frame:3});
+      emit('ring',p.x,p.y,.24,{color:'#b699ff',r:115});
+      p.x=clamp(a.sx+a.dx*237,69,W-69);
+      p.y=clamp(a.sy+a.dy*133,H*.661,H*.866);
+      emit('ring',p.x,p.y,.28,{color:'#85eaff',r:125});
+    }
   }else if(k===1 || k===4){
-    p.frame=k===1?(t<.26?1:t<.68?4:5):t<.63?2:1;
+    p.frame=k===1?(t<.26?1:t<.68?4:5):profile.heroId==='gunner'?3:t<.63?2:1;
     if(k===4){ p.x=a.sx+a.dx*v*237; p.y=a.sy+a.dy*v*133; }
     else{ p.x=a.sx+f*v*Math.max(0,Math.abs(a.tx-a.sx)-82); p.y=a.sy+(a.ty-a.sy)*v; }
     if(t<.8 && (!a.trail || a.t-a.trail>.035)){
@@ -344,13 +470,24 @@ function tickPlayer(dt){
   const len=Math.max(1,Math.hypot(dx,dy));
   dx/=len;dy/=len;
   const target=closest();
-  if(input.queue===4 && !p.cd[4] && p.attack?.k!==3){
+  const manual=b.mode===3 && b.stage==='boss' && !auto;
+  const moving=manual && !!(dx || dy);
+  const warning=manual && target?.attack && !target.attack.hit?target.attack:null;
+  const evade=input.queue===4 && !p.cd[4] && (manual || p.attack?.k!==3);
+  // 邪龙锁圈后，松开摇杆也不要让长按普攻把人拖回红圈。标记只跟随本次攻击。
+  if(warning && (moving || evade)) warning.evading=true;
+  const disengage=warning?.evading || (moving && !rangedActions());
+  if(disengage && p.attack?.k===0 && (warning || p.attack.next)) p.attack=null;
+  if(evade){
+    // 打断觉醒时保留已经消耗的魔力和冷却，只使用瞬步自身的无敌时间。
+    if(manual && p.attack?.k===3) p.inv=0;
     cast(4,target,dx,dy);input.queue=null;
   }
-  if(p.attack) perform(p.attack,dt);
+  if(p.attack) perform(p.attack,dt,dx,dy);
   else{
     let k=input.queue;
     if(k===null && (input.hold || down('KeyJ'))) k=0;
+    if(k===0 && disengage){input.queue=null;k=null;}
     if(auto && target && k===null){
       const order=b.stage==='boss'?[3,2,1]:b.stage==='core' || b.mode?[1,2]:[1,2,3];
       k=order.find(i=>!p.cd[i] && p.mp>=skills[i][1])??0;
@@ -362,11 +499,16 @@ function tickPlayer(dt){
     if(k!==null && target && b.grace>0){ drive(p,dx*427,dy*238,dt); return; }
     if(k!==null && target){
       const dist=Math.abs(target.x-p.x),depth=Math.abs(target.y-p.y);
-      if(dist>skills[k][3] || (depth>(k===0?58:98) && k!==3)){
+      if(!rangedActions() && (dist>skills[k][3] || (depth>(k===0?58:98) && k!==3))){
+        if(moving){
+          input.queue=null;
+          drive(p,dx*427,dy*238,dt);
+          return;
+        }
         const approach=target.x-(Math.sign(target.x-p.x)||p.face)*Math.min(105,dist);
         pursue(p,approach,target.y,515,dt);
       }else{
-        input.queue=null;cast(k,target,dx,dy);perform(p.attack,dt);
+        input.queue=null;cast(k,target,dx,dy);perform(p.attack,dt,dx,dy);
       }
     }else drive(p,dx*427,dy*238,dt);
   }
@@ -405,6 +547,8 @@ function tick(dt){
   b.elapsed+=dt;
   b.grace-=dt;
   if((b.streak-=dt)<=0) b.combo=0;
+  if(b.shots.length) tickShots();
+  if(b.cleared) return;
   tickPlayer(dt);
   for(const e of b.enemies) if(!b.cleared) tickEnemy(e,dt);
   updateHud();
