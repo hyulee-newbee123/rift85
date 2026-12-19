@@ -82,7 +82,7 @@ function startPage(){
       button('cloud',a?'账号与存档':'账号登录')}
     </div>
     <small>${a?cloud.message||'本机保存中':'游客进度保存在本机，登录后可同步云存档'}</small>
-    </div><div class="version">v1.7.1</div>`;
+    </div><div class="version">v1.7.3</div>`;
 }
 function heroesPage(){
   if(!roleAt(chosenSlot)) chosenSlot=profile.slotId;
@@ -135,6 +135,7 @@ function paintHeroCards(now){
 }
 async function enterHero(btn){
   const slot=chosenSlot,id=roleAt(slot).heroId;
+  if(id==='blade') loadHero(id);
   if(id!=='blade'){
     btn.disabled=true;btn.textContent='正在加载…';
     try{await loadHero(id);}

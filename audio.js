@@ -135,8 +135,14 @@
       voice(fx, 'sine', t, 75, 330, .23, .17, .02);
     },
     spin(t) {
-      for (let i = 0; i < 4; i++) sweep(t + i * .135, 1.16 - .09 * i, .34);
-      thud(t + .46, .34);
+      voice(fx, 'bandpass', t, 270, 1950, .134, .32, .039);
+    },
+    spinCut(t) {
+      sweep(t, .69, .34);
+    },
+    spinEnd(t) {
+      sweep(t, 1.12, .46);
+      thud(t + .022, .41);
     },
     ultimate(t) {
       voice(fx, 'triangle', t, 105, 490, .46, .15, .26);

@@ -80,14 +80,17 @@ function loadScene(mode){
   if(!art[name]) loadArt(name).catch(()=>{});
   const boss=[null,null,'duelist','dragon'][mode];
   if(boss) loadArt(boss).catch(()=>{});
-  if(profile.heroId!=='blade') loadHero(profile.heroId).catch(()=>{});
+  loadHero(profile.heroId).catch(()=>{});
 }
 function loadHero(id){
+  // 站姿和回旋斩可以在基础骨架就绪后补入，弱网下不阻塞进入游戏。
+  loadArt('stance').catch(()=>{});
+  if(id==='blade') return Promise.allSettled(['vanguard','hero','whirl'].map(name=>loadArt(name)));
   return Promise.all([actorAtlas[id],id==='mage'?'grimoire':'arsenal'].map(name=>loadArt(name)));
 }
 function preloadExtras(){
   // 首屏就绪后再缓存备用角色和各套装，避免堵住启动所需的资源。
-  const names=['lobby','marksman','sorceress','arsenal','grimoire','duelist','dragon',...Array.from({length:5},(_,i)=>'suits'+i)];
+  const names=['lobby','vanguard','marksman','sorceress','arsenal','grimoire','hero','whirl','duelist','dragon',...Array.from({length:5},(_,i)=>'suits'+i)];
   async function worker(){
     while(names.length) await loadArt(names.shift()).catch(()=>{});
   }
@@ -103,6 +106,8 @@ window.addEventListener('online',()=>{
 async function prepareArt(){
   const mode=playableMode(profile.mode),scene=scenes[mode];
   const required=['runner','foes','strike','icons','gear',scene];
+  loadArt('stance').catch(()=>{});
+  if(profile.heroId==='blade') loadArt('vanguard').catch(()=>{});
   if(profile.heroId==='gunner') required.push('marksman','arsenal');
   if(profile.heroId==='mage') required.push('sorceress','grimoire');
   loadArt('eclipse').catch(()=>{});

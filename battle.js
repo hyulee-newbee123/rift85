@@ -379,7 +379,7 @@ function performRanged(a,dt,dx,dy){
   if(!a.interrupted && a.aim && a.next<times.length && a.t>=times[a.next]){
     const index=a.next++;
     // 每波共用同一出手位置，双枪交替开火，法师分别从掌心和杖尖发射。
-    const near=magic?k===1:k===2?index%2===1:k===0 && p.chain===2;
+    const near=magic?k===1 || (k===0 && p.chain===2):k===2?index%2===1:k===0 && p.chain===2;
     p.release={k,at:time,near};
     if(magic){ if(!index) sfx.play('cast'); }
     else if(k!==3) sfx.play('gunshot');
@@ -428,6 +428,7 @@ function perform(a,dt,dx=0,dy=0){
       if(n===0){ b.white=.53;emit('meteor',a.tx,a.ty,.64,{}); }
       impact(13);
     }else{
+      if(k===2) sfx.play(n===sk[5].length-1?'spinEnd':'spinCut');
       const lift=k===2?Math.sin(t*Math.PI)*18:0;
       emit('slash',p.x,p.y-91-lift,k===2?.25:.23,{k,face:f,index:k===0?p.chain:n});
     }

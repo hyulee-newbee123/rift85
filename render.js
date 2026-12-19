@@ -311,18 +311,37 @@ function arcBlade(radius,width,from,to,color){
   ctx.closePath();ctx.fillStyle=color;ctx.fill();
 }
 function drawSlash(f,u){
-  const k=f.k,r=k===2?240:k===1?291:188;
-  const c=['#ff5e1a','#09bfff','#ff1831'][k];
-  ctx.scale(f.face*(.75+u*.45),.82+u*.25);
-  ctx.rotate(k===2?(f.index%2?-.14:.14):k===1?-.19:[.17,-.34,.78][f.index]);
-  ctx.scale(1,k===2?.31:k===1?.43:.77);
-  const a=k===2?-4+u*4:-2.4+u*1.4;
-  ctx.globalAlpha=1-u*u;
-  arcBlade(r+15,78,a,a+3.7,c+'66');
-  arcBlade(r,38,a,a+3.45,c);
-  arcBlade(r,14,a+.05,a+3.2,'#fff7d3');
-  arcBlade(r+24,4,a-.15,a+2.85,c);
-  if(k===2) arcBlade(r*.8,11,a+2,a+5,'#ffb78c');
+  ctx.scale(f.face,1);
+  // 命中亮线在前景，剑身的拖尾在人物身后。
+  if(f.k===0){
+    const strong=f.index===2;
+    ctx.translate(148+u*20,-28);
+    ctx.rotate(f.index===1?-1.03:strong?1.22:.93);
+    ctx.globalAlpha=(1-u)**2;
+    const length=(strong?167:107)*(.6+u),w=(strong?15:9)*(1-u);
+    polygon([-length,0,-9,-w*.64,length,0,13,w],'#ff6626');
+    polygon([-length*.87,0,-5,-w*.32,length*.92,0,8,w*.4],'#fff4ca');
+    lightStar(0,0,(strong?54:34)*(1-u),'#ffcb61',.34);
+    return;
+  }
+  if(f.k===1){
+    ctx.translate(66+u*94,-42);ctx.rotate(f.index?-.16:-.06);
+    ctx.globalAlpha=(1-u)**2;
+    const r=215+u*109;
+    polygon([-135,9,34,-18,r,0,39,19],'#099de6');
+    polygon([-131,5,61,-5,r,0,66,6],'#ddffff');
+    polygon([-76,26,39,17,r*.8,13,51,20],'#51dcff');
+    polygon([-30,-31,96,-15,r*.97,-11,96,-22],'#7cf6ff');
+    return;
+  }
+  // 每次命中向该侧推出一道余波，避开角色脸部与持剑动作。
+  ctx.scale(f.index%2?-1:1,.34);
+  const r=180+107*Math.sqrt(u),a=-.61-u*.43;
+  ctx.globalAlpha=(1-u)**2;
+  arcBlade(r+21,56,a,a+2.31,'#ff18315e');
+  arcBlade(r+11,28,a,a+2.11,'#ff3835');
+  arcBlade(r+11,9,a,a+1.83,'#fff4b8');
+  if(f.index===4) arcBlade(r+33,8,a+.18,a+2.34,'#ffb78c');
 }
 function paintEffect(f){
   const u=f.t/f.dur,t=f.t;
