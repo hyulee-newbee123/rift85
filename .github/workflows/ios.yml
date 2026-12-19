@@ -24,34 +24,36 @@ jobs:
           retention-days: 14
 
   simulator:
-    runs-on: macos-26-intel
-    timeout-minutes: 35
+    name: Check ${{ matrix.device }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad]
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Build for the iOS simulator
-        id: compile
         run: |
           bash -n ios/simulator.sh
           bash ios/simulator.sh build
-      - name: Verify iPhone
-        timeout-minutes: 12
-        run: bash ios/simulator.sh iphone
-      - name: Verify iPad
-        if: "!cancelled() && steps.compile.outcome == 'success'"
-        timeout-minutes: 12
-        run: bash ios/simulator.sh ipad
-      - name: Check results of both launches on each device
+      - name: Verify two launches, progress and battle
+        env:
+          DEVICE: ${{ matrix.device }}
         run: |
-          for phase in catalog battle ipad-catalog ipad-battle; do
-            test -s "ios/out/check/$phase.png"
-            grep -q '^PASS ' "ios/out/check/$phase.txt"
+          bash ios/simulator.sh "$DEVICE"
+          prefix=""
+          if [[ "$DEVICE" == ipad ]]; then prefix=ipad-; fi
+          for phase in catalog battle; do
+            test -s "ios/out/check/$prefix$phase.png"
+            grep -q "^PASS $phase " "ios/out/check/$prefix$phase.txt"
           done
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: Rift85-iOS-check
+          name: Rift85-iOS-check-${{ matrix.device }}
           path: ios/out/check/
           if-no-files-found: warn
           retention-days: 7

@@ -16,7 +16,7 @@
 在仓库的 **Actions → iOS device IPA → Run workflow** 选择要构建的分支。流程仅手动触发，使用 GitHub 的 macOS 构建机，无需在仓库中配置 Apple 账号、证书或私钥。
 
 - `Rift85-iOS-unsigned` 包含 arm64 真机 IPA 和 SHA-256 校验文件，保留 14 天。
-- `Rift85-iOS-check` 包含 iPhone 和 iPad 模拟器的图鉴与战斗截图、测试结果，保留 7 天。每台模拟器都使用独立的临时数据容器，与真机包分开编译。
+- `Rift85-iOS-check-iphone` 和 `Rift85-iOS-check-ipad` 分别包含两台模拟器的图鉴与战斗截图、测试结果，保留 7 天。两项检查在独立的构建机上运行，失败时可以单独重试。
 
 ## 在 Mac 本地运行
 
