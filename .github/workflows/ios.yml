@@ -1,0 +1,33 @@
+name: iOS device IPA
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and verify unsigned iPhone and iPad package
+        run: bash ios/build.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Rift85-iOS-unsigned
+          path: |
+            ios/out/*.ipa
+            ios/out/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run the bundled game in an iPhone simulator
+        run: bash ios/simulator.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Rift85-iOS-check
+          path: ios/out/check/
+          if-no-files-found: warn
+          retention-days: 7
