@@ -14,9 +14,9 @@ test -x "$app/Rift85"
 test ! -e "$app/embedded.mobileprovision"
 test ! -e "$app/_CodeSignature"
 test -s "$app/Assets.car"
-xcrun lipo -verify_arch arm64 "$app/Rift85"
+xcrun lipo "$app/Rift85" -verify_arch arm64
 xcrun vtool -show-build "$app/Rift85" | tee out/device-platform.txt
-grep -Eq 'platform +IOS$' out/device-platform.txt
+grep -Eiq 'platform[[:space:]]+(IOS|2)[[:space:]]*$' out/device-platform.txt
 diff -qr Game "$app/Game"
 stage=$(mktemp -d "$PWD/out/ipa.XXXXXXXX")
 mkdir "$stage/Payload"
